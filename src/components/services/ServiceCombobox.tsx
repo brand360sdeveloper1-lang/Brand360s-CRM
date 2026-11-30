@@ -230,7 +230,7 @@ export function ServiceCombobox({
                       </span>
                       {item.default_service_fee !== undefined && item.default_service_fee > 0 && (
                         <span className="text-[10.5px] text-emerald-600 font-medium">
-                          ₹{item.default_service_fee.toLocaleString()}
+                          Starts from ₹{item.default_service_fee.toLocaleString()}
                         </span>
                       )}
                     </div>

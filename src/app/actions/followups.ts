@@ -325,12 +325,24 @@ export async function updateFollowupAction(
   if (!id) return { error: "Follow-up ID is required." };
   if (!title || !dueDate) return { error: "Title and due date are required." };
 
-  // Fetch existing follow-up
-  const { data: existing, error: fetchErr } = await supabase
-    .from("follow_ups")
+  // Fetch existing follow-up from client_follow_ups first, then fallback to follow_ups
+  let isClientFollowupTable = true;
+  let { data: existing, error: fetchErr } = await supabase
+    .from("client_follow_ups")
     .select("*")
     .eq("id", id)
-    .single();
+    .maybeSingle();
+
+  if (!existing && !fetchErr) {
+    const legacyRes = await supabase
+      .from("follow_ups")
+      .select("*")
+      .eq("id", id)
+      .maybeSingle();
+    existing = legacyRes.data;
+    fetchErr = legacyRes.error;
+    isClientFollowupTable = false;
+  }
 
   if (fetchErr || !existing) return { error: "Follow-up not found." };
 
@@ -380,18 +392,25 @@ export async function updateFollowupAction(
     status,
     notes: notesToSave,
     assigned_to: assignedTo,
-    assigned_name: assignedName,
     contact_person: contactPerson,
-    last_follow_up: "Updated",
     updated_at: new Date().toISOString(),
   };
 
-  if (clientId && clientId.trim() !== "") {
-    updatePayload.converted_client_id = clientId;
+  if (!isClientFollowupTable) {
+    updatePayload.assigned_name = assignedName;
   }
 
+  if (clientId && clientId.trim() !== "") {
+    if (isClientFollowupTable) {
+      updatePayload.client_id = clientId;
+    } else {
+      updatePayload.converted_client_id = clientId;
+    }
+  }
+
+  const targetTable = isClientFollowupTable ? "client_follow_ups" : "follow_ups";
   const { error: updateErr } = await supabase
-    .from("client_follow_ups")
+    .from(targetTable)
     .update(updatePayload)
     .eq("id", id);
 
@@ -540,7 +559,6 @@ export async function completeAndScheduleFollowupAction(
   const updatePayload: Record<string, any> = {
     status: "Completed",
     notes: completedNotesStr,
-    last_follow_up: input.outcome || "Completed",
     updated_at: new Date().toISOString(),
   };
 
@@ -635,7 +653,6 @@ export async function completeAndScheduleFollowupAction(
           priority: normalizePriority(input.nextPriority),
           status: "Pending",
           notes: nextNotesStr,
-          last_follow_up: "Scheduled",
           created_by: user.id,
         };
 
@@ -1120,7 +1137,7 @@ export async function fetchPendingFollowupsCountAction(): Promise<number> {
       .from("client_follow_ups")
       .select("id", { count: "exact", head: true })
       .eq("status", "Pending")
-      .neq("last_follow_up", "Imported");
+      ;
 
     if (error) {
       console.error("Error fetching pending followups count:", error);

@@ -360,7 +360,7 @@ export async function createInvoiceAction(
       .eq("id", user.id)
       .single();
 
-    if (profile?.role !== "admin") {
+    if (profile?.role?.toLowerCase() !== "admin") {
       return { error: "Only an authorized Administrator can approve contract overbilling." };
     }
     if (!payload.overbilling_approval_reason || payload.overbilling_approval_reason.trim().length < 5) {
@@ -982,4 +982,159 @@ export async function autoGenerateInvoiceForClientAction(
     invoiceId: newInvoice.id,
     invoice: newInvoice,
   };
+}
+
+
+export async function updateInvoiceItemDeliverablesAction(params: {
+  invoiceId: string;
+  itemId: string;
+  deliverables: string[];
+}): Promise<{ success?: boolean; error?: string; deliverables?: string[] }> {
+  const supabase = await createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+
+  if (!user) {
+    return { error: "Authentication required." };
+  }
+
+  const { data: profile } = await supabase
+    .from("profiles")
+    .select("role")
+    .eq("id", user.id)
+    .single();
+
+  const normalizedEmail = (user.email || "").trim().toLowerCase();
+  const isAdmin = profile?.role?.toLowerCase() === "admin";
+  const isAuthorizedEditor =
+    isAdmin ||
+    normalizedEmail === "growth.brand360@gmail.com" ||
+    normalizedEmail === "growth.brand360s@gmail.com";
+
+  if (!isAuthorizedEditor) {
+    return {
+      error: "Permission denied: Only CEO/Admin or authorized editors can edit invoice deliverables.",
+    };
+  }
+
+  const cleaned = Array.from(
+    new Set((params.deliverables || []).map((d) => String(d || "").trim()).filter(Boolean))
+  );
+
+  const { data: existingItem, error: fetchErr } = await supabase
+    .from("invoice_items")
+    .select("id, invoice_id, deliverables")
+    .eq("id", params.itemId)
+    .eq("invoice_id", params.invoiceId)
+    .single();
+
+  if (fetchErr || !existingItem) {
+    return { error: fetchErr?.message || "Invoice item not found." };
+  }
+
+  const { error: updateErr } = await supabase
+    .from("invoice_items")
+    .update({ deliverables: cleaned })
+    .eq("id", params.itemId)
+    .eq("invoice_id", params.invoiceId);
+
+  if (updateErr) {
+    return { error: updateErr.message };
+  }
+
+  await supabase.from("audit_logs").insert({
+    actor_id: user.id,
+    action: "UPDATE",
+    entity_type: "invoice_item",
+    entity_id: params.itemId,
+    entity_name: `Invoice ${params.invoiceId}`,
+    details: {
+      invoice_id: params.invoiceId,
+      invoice_item_id: params.itemId,
+      previous_deliverables: existingItem.deliverables || [],
+      new_deliverables: cleaned,
+      edited_by: user.email || user.id,
+      edited_at: new Date().toISOString(),
+    },
+  });
+
+  revalidatePath("/invoices");
+  revalidatePath("/payments");
+  return { success: true, deliverables: cleaned };
+}
+
+export async function fetchServiceDeliverablesLibraryAction(
+  serviceName: string
+): Promise<{ deliverables: string[] }> {
+  const { getServiceDeliverables } = await import("@/lib/constants/service-deliverables");
+  const baseDeliverables = getServiceDeliverables(serviceName);
+
+  try {
+    const supabase = await createClient();
+    const normalized = (serviceName || "").trim();
+    if (!normalized) return { deliverables: baseDeliverables };
+
+    const { data, error } = await supabase
+      .from("service_deliverables_library")
+      .select("deliverable")
+      .ilike("service_name", normalized)
+      .order("created_at", { ascending: true });
+
+    if (error || !data) {
+      return { deliverables: baseDeliverables };
+    }
+
+    const merged = Array.from(
+      new Set([
+        ...baseDeliverables,
+        ...data.map((r: { deliverable: string }) => String(r.deliverable || "").trim()).filter(Boolean),
+      ])
+    );
+    return { deliverables: merged };
+  } catch {
+    return { deliverables: baseDeliverables };
+  }
+}
+
+export async function addServiceDeliverableToLibraryAction(params: {
+  serviceName: string;
+  deliverable: string;
+  deliverableType?: string;
+}): Promise<{ success?: boolean; error?: string }> {
+  const supabase = await createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+
+  if (!user) {
+    return { error: "Authentication required." };
+  }
+
+  const serviceName = (params.serviceName || "").trim();
+  const deliverable = (params.deliverable || "").trim();
+  const deliverableType = (params.deliverableType || "Document").trim() || "Document";
+  if (!serviceName || !deliverable) {
+    return { error: "Service name and deliverable are required." };
+  }
+
+  const { error } = await supabase
+    .from("service_deliverables_library")
+    .upsert(
+      {
+        service_name: serviceName,
+        deliverable,
+        deliverable_type: deliverableType,
+        is_standard: false,
+        is_active: true,
+        created_by: user.id,
+      },
+      { onConflict: "service_name,deliverable" }
+    );
+
+  if (error) {
+    return { error: error.message };
+  }
+
+  return { success: true };
 }

@@ -107,7 +107,7 @@ export async function fetchRenewalsAction(): Promise<RenewalItem[]> {
     .eq("id", user.id)
     .single();
 
-  const isAdmin = profile?.role === "admin";
+  const isAdmin = profile?.role?.toLowerCase() === "admin";
   const today = new Date();
   today.setHours(0, 0, 0, 0);
 
@@ -377,7 +377,7 @@ export async function fetchClientsAndServicesForRenewalAction(): Promise<{
     .eq("id", user.id)
     .single();
 
-  const isAdmin = profile?.role === "admin";
+  const isAdmin = profile?.role?.toLowerCase() === "admin";
 
   let clientQuery = supabase
     .from("clients")

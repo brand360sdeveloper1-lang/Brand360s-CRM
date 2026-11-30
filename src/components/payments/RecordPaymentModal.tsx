@@ -5,6 +5,7 @@ import { createPortal } from "react-dom";
 import { CreditCard, X, Loader2, IndianRupee, Calendar, FileText, Plus, Trash2, CheckCircle2, Sparkles, AlertCircle, ShieldAlert } from "lucide-react";
 import { recordPaymentAction, fetchClientInvoicesForAllocationAction } from "@/app/actions/payments";
 import { fetchClientsAction, fetchClientContractSummaryAction } from "@/app/actions/clients";
+import { fetchClientDetailedServicesAction } from "@/app/actions/client-detailed-services";
 import { autoGenerateInvoiceForClientAction } from "@/app/actions/invoices";
 import { formatINR } from "@/lib/utils";
 import { useToast } from "@/components/common/ToastProvider";
@@ -61,6 +62,9 @@ export function RecordPaymentModal({
   const handledStateRef = useRef<any>(null);
   const [clients, setClients] = useState<any[]>([]);
   const [selectedClientId, setSelectedClientId] = useState<string>(defaultClientId || "");
+  const [clientServices, setClientServices] = useState<any[]>([]);
+  const [selectedServiceId, setSelectedServiceId] = useState<string>("");
+  const [isLoadingServices, setIsLoadingServices] = useState(false);
   const [selectedInstallmentId, setSelectedInstallmentId] = useState<string>(defaultInstallmentId || "");
   const [amountValue, setAmountValue] = useState<string>(defaultAmount ? String(defaultAmount) : "");
   const isUserEditedAmountRef = useRef<boolean>(false);
@@ -192,6 +196,16 @@ export function RecordPaymentModal({
       setAllocationLines([]);
     }
     loadClientInvoices(selectedClientId);
+    if (selectedClientId) {
+      setIsLoadingServices(true);
+      fetchClientDetailedServicesAction(selectedClientId)
+        .then((res) => setClientServices(res || []))
+        .catch(() => setClientServices([]))
+        .finally(() => setIsLoadingServices(false));
+    } else {
+      setClientServices([]);
+      setSelectedServiceId("");
+    }
   }, [selectedClientId]);
 
   const handleQuickGenerateInvoice = async () => {
@@ -246,11 +260,20 @@ export function RecordPaymentModal({
     }
   };
 
-  // Helper to add invoice line
+  // Helper to add invoice line (prioritizing invoices linked to selectedServiceId)
   const handleAddInvoiceLine = () => {
-    // Pick the first available invoice that isn't already selected
     const selectedIds = new Set(allocationLines.map((l) => l.invoiceId));
-    const nextAvailable = clientInvoices.find((i) => !selectedIds.has(i.id));
+    const svc = selectedServiceId ? clientServices.find((s: any) => s.id === selectedServiceId) : null;
+    const serviceInvoices = selectedServiceId
+      ? clientInvoices.filter(
+          (i) =>
+            (svc?.invoiceId && i.id === svc.invoiceId) ||
+            i.clientServiceId === selectedServiceId ||
+            i.client_service_id === selectedServiceId
+        )
+      : clientInvoices;
+    const pool = serviceInvoices.length > 0 ? serviceInvoices : clientInvoices;
+    const nextAvailable = pool.find((i) => !selectedIds.has(i.id) && i.balanceDue > 0);
     if (nextAvailable) {
       const remainingPayment = Math.max(
         0,
@@ -459,6 +482,67 @@ export function RecordPaymentModal({
                   </span>
                 </div>
               </div>
+            </div>
+          )}
+
+          {/* Service Selection (NEW - Service-first workflow) */}
+          {selectedClientId && (
+            <div className="space-y-1">
+              <div className="flex items-center justify-between">
+                <label className="block font-semibold text-slate-700">
+                  Select Service *
+                </label>
+                {isLoadingServices && (
+                  <span className="text-[10px] text-[#077EA1] flex items-center gap-1">
+                    <Loader2 size={10} className="animate-spin" /> Loading services...
+                  </span>
+                )}
+              </div>
+              <select
+                value={selectedServiceId}
+                onChange={(e) => {
+                  const svcId = e.target.value;
+                  setSelectedServiceId(svcId);
+                  setSelectedInstallmentId("");
+                  const svc = clientServices.find((s: any) => s.id === svcId);
+                  const matchingInvoices = clientInvoices.filter(
+                    (inv: any) =>
+                      (svc?.invoiceId && inv.id === svc.invoiceId) ||
+                      inv.clientServiceId === svcId ||
+                      inv.client_service_id === svcId
+                  );
+                  if (matchingInvoices.length === 1) {
+                    const inv = matchingInvoices[0];
+                    setAllocationLines([
+                      { id: `alloc-${Date.now()}`, invoiceId: inv.id, amount: inv.balanceDue },
+                    ]);
+                    if (!isUserEditedAmountRef.current) {
+                      setAmountValue(inv.balanceDue > 0 ? String(inv.balanceDue) : "0");
+                    }
+                  } else {
+                    setAllocationLines([]);
+                  }
+                }}
+                className="w-full px-3 py-2 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#077EA1]/20 focus:border-[#077EA1] bg-white font-medium"
+              >
+                <option value="">
+                  {clientServices.length === 0
+                    ? isLoadingServices
+                      ? "Loading client services..."
+                      : "No active services found"
+                    : "Choose a purchased service..."}
+                </option>
+                {clientServices.map((svc: any) => {
+                  const statusLabel = svc.paymentStatus || "Unpaid";
+                  const outAmt = Number(svc.outstandingAmount ?? svc.balanceDue ?? 0);
+                  return (
+                    <option key={svc.id} value={svc.id}>
+                      {svc.serviceName || svc.name} — {statusLabel}
+                      {outAmt > 0 ? ` (₹${outAmt.toLocaleString("en-IN")} due)` : ""}
+                    </option>
+                  );
+                })}
+              </select>
             </div>
           )}
 

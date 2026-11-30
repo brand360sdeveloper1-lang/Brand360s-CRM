@@ -50,7 +50,7 @@ export async function fetchAssignedServicesAction(): Promise<AssignedServiceItem
     return [];
   }
 
-  const isAdmin = profile.role === "admin";
+  const isAdmin = profile.role?.toLowerCase() === "admin";
 
   // Build query:
   // Admins see all assigned services.

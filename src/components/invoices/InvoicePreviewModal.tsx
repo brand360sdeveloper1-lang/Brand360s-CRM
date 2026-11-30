@@ -4,8 +4,16 @@ import React, { useRef, useState, useEffect } from "react";
 import { createPortal } from "react-dom";
 import { Download, Printer, Mail, X, CheckCircle2, Building, AlertCircle, FileText, Loader2, MessageSquare, Send } from "lucide-react";
 import { formatINR } from "@/lib/utils";
+import { getServiceDeliverables } from "@/lib/constants/service-deliverables";
 import { useToast } from "@/components/common/ToastProvider";
-import { sendInvoiceEmailAction, fetchInvoiceByIdAction } from "@/app/actions/invoices";
+import {
+  sendInvoiceEmailAction,
+  fetchInvoiceByIdAction,
+  updateInvoiceItemDeliverablesAction,
+  fetchServiceDeliverablesLibraryAction,
+  addServiceDeliverableToLibraryAction,
+} from "@/app/actions/invoices";
+import { getCurrentUserProfileAction } from "@/app/actions/profile";
 import { fetchCrmSettingsAction } from "@/app/actions/settings";
 import { BRAND_LOGO_BASE64 } from "@/lib/brandLogoBase64";
 
@@ -156,6 +164,90 @@ export function InvoicePreviewModal({
         }
       });
   }, [isOpen, invoiceId, initialInvoice, initialSettings]);
+
+  const [canEditDeliverables, setCanEditDeliverables] = useState(false);
+  const [editingItem, setEditingItem] = useState<{ id: string; description: string; deliverables: string[] } | null>(null);
+  const [newDeliverableText, setNewDeliverableText] = useState("");
+  const [isSavingDeliverables, setIsSavingDeliverables] = useState(false);
+
+  useEffect(() => {
+    if (isOpen) {
+      getCurrentUserProfileAction().then((prof: any) => {
+        const email = String(prof?.email || "").trim().toLowerCase();
+        const isAdmin = prof?.role?.toLowerCase() === "admin";
+        setCanEditDeliverables(
+          isAdmin || email === "growth.brand360@gmail.com" || email === "growth.brand360s@gmail.com"
+        );
+      });
+    }
+  }, [isOpen]);
+
+  const [libraryDeliverables, setLibraryDeliverables] = useState<string[]>([]);
+  const [librarySearch, setLibrarySearch] = useState("");
+  const [showLibraryDropdown, setShowLibraryDropdown] = useState(false);
+  const [saveToLibrary, setSaveToLibrary] = useState(false);
+
+  const openDeliverablesEditor = async (item: any, currentDeliverables: string[]) => {
+    setNewDeliverableText("");
+    setLibrarySearch("");
+    setShowLibraryDropdown(false);
+    setSaveToLibrary(false);
+    setLibraryDeliverables(getServiceDeliverables(item.description));
+    setEditingItem({
+      id: item.id,
+      description: item.description,
+      deliverables: [...currentDeliverables],
+    });
+    const libRes = await fetchServiceDeliverablesLibraryAction(item.description);
+    if (libRes?.deliverables) {
+      setLibraryDeliverables(libRes.deliverables);
+    }
+  };
+
+  const handleSaveDeliverables = async () => {
+    if (!editingItem || !invoice?.id || isSavingDeliverables) return;
+    setIsSavingDeliverables(true);
+    try {
+      const res = await updateInvoiceItemDeliverablesAction({
+        invoiceId: invoice.id,
+        itemId: editingItem.id,
+        deliverables: editingItem.deliverables,
+      });
+      if (res.error) {
+        toastError("Failed to update deliverables", res.error);
+        return;
+      }
+
+      const savedDeliverables = res.deliverables ?? editingItem.deliverables;
+
+      // Immediately update local invoice state so the preview reflects changes without flicker or refresh
+      setInvoice((prev: any) => {
+        if (!prev) return prev;
+        const updateList = (arr: any[]) =>
+          arr.map((it: any) =>
+            it.id === editingItem.id ? { ...it, deliverables: savedDeliverables } : it
+          );
+        return {
+          ...prev,
+          items: Array.isArray(prev.items) ? updateList(prev.items) : prev.items,
+          invoice_items: Array.isArray(prev.invoice_items)
+            ? updateList(prev.invoice_items)
+            : prev.invoice_items,
+        };
+      });
+
+      setEditingItem(null);
+      success("Deliverables Updated", "Invoice deliverables saved without altering financial totals.");
+
+      // Refresh full invoice in background to keep server state in sync
+      const refreshed = await fetchInvoiceByIdAction(invoice.id);
+      if (refreshed) setInvoice(refreshed);
+    } catch (err: any) {
+      toastError("Failed to update deliverables", err?.message || "Unexpected error while saving.");
+    } finally {
+      setIsSavingDeliverables(false);
+    }
+  };
 
   if (!isOpen) return null;
 
@@ -585,10 +677,22 @@ export function InvoicePreviewModal({
                     </td>
                   </tr>
                 ) : (
-                  items.map((it: any, idx: number) => (
-                    <tr key={it.id || idx}>
+                  items.map((it: any, idx: number) => {
+                    const isGovernmentFee = /government\s+(filing\s+)?fee|pure\s+agent\s+reimbursement/i.test(
+                      String(it.description || "")
+                    );
+                    const deliverables = isGovernmentFee
+                      ? []
+                      : Array.isArray(it.deliverables)
+                        ? it.deliverables
+                        : getServiceDeliverables(it.description);
+                    return (
+                    <React.Fragment key={it.id || idx}>
+                    <tr className="align-top break-inside-avoid">
                       <td className="py-3 px-3 text-slate-500">{idx + 1}</td>
-                      <td className="py-3 px-3 font-semibold text-slate-900">{it.description}</td>
+                      <td className="py-3 px-3">
+                        <div className="font-semibold text-slate-900">{it.description}</div>
+                      </td>
                       <td className="py-3 px-3 text-center">{it.quantity || 1}</td>
                       <td className="py-3 px-3 text-right">{formatINR(Number(it.unit_price) || 0)}</td>
                       <td className="py-3 px-3 text-right text-slate-600">{it.tax_rate || 18}%</td>
@@ -596,7 +700,39 @@ export function InvoicePreviewModal({
                         {formatINR(Number(it.total) || 0)}
                       </td>
                     </tr>
-                  ))
+                    {(deliverables.length > 0 || (canEditDeliverables && it.id && !isGovernmentFee)) && (
+                      <tr className="break-inside-avoid border-t-0">
+                        <td colSpan={6} className="px-3 pb-3 pt-0">
+                          {deliverables.length > 0 && (
+                            <div className="rounded-md border border-slate-200 bg-slate-50/70 p-2.5 w-full">
+                              <div className="text-[10px] font-bold uppercase tracking-wider text-[#243E76] mb-1.5">
+                                Deliverables Included
+                              </div>
+                              <ul className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-x-4 gap-y-1 text-[11px] text-slate-600 font-normal">
+                                {deliverables.map((d, dIdx) => (
+                                  <li key={dIdx} className="flex items-start gap-1.5">
+                                    <CheckCircle2 size={12} className="text-[#0481A2] shrink-0 mt-0.5" />
+                                    <span>{d}</span>
+                                  </li>
+                                ))}
+                              </ul>
+                            </div>
+                          )}
+                          {canEditDeliverables && it.id && !isGovernmentFee && (
+                            <button
+                              type="button"
+                              onClick={() => openDeliverablesEditor(it, deliverables)}
+                              className="mt-1.5 inline-flex items-center gap-1 px-2 py-0.5 text-[10px] font-semibold text-[#0481A2] bg-cyan-50 hover:bg-cyan-100 rounded border border-cyan-200 transition-colors cursor-pointer print:hidden"
+                            >
+                              Edit Deliverables
+                            </button>
+                          )}
+                        </td>
+                      </tr>
+                    )}
+                    </React.Fragment>
+                    );
+                  })
                 )}
               </tbody>
             </table>
@@ -617,21 +753,31 @@ export function InvoicePreviewModal({
 
               {/* Financial Calculation Column */}
               <div className="space-y-2 text-xs">
-                {discountAmount > 0 && (
-                  <>
+                <div className="flex justify-between py-1 border-b border-slate-100">
+                  <span className="text-slate-600">Service Fee:</span>
+                  <span className="font-semibold text-slate-800">{formatINR(originalServiceAmount)}</span>
+                </div>
+                {(() => {
+                  const govtFeeVal =
+                    Number(invoice.govt_fee || 0) > 0
+                      ? Number(invoice.govt_fee)
+                      : Math.max(0, Math.round((totalAmount - negotiatedServiceAmount - taxAmount) * 100) / 100);
+                  return govtFeeVal > 0 ? (
                     <div className="flex justify-between py-1 border-b border-slate-100">
-                      <span className="text-slate-600">Original Service Amount:</span>
-                      <span className="font-semibold text-slate-800">{formatINR(originalServiceAmount)}</span>
+                      <span className="text-slate-600">Government Fee (Pure Agent Reimbursement):</span>
+                      <span className="font-semibold text-slate-800">{formatINR(govtFeeVal)}</span>
                     </div>
-                    <div className="flex justify-between py-1 border-b border-slate-100 text-emerald-700">
-                      <span>Discount ({discountPct}%):</span>
-                      <span className="font-semibold">-{formatINR(discountAmount)}</span>
-                    </div>
-                  </>
+                  ) : null;
+                })()}
+                {discountAmount > 0 && (
+                  <div className="flex justify-between py-1 border-b border-slate-100 text-emerald-700">
+                    <span>Discount ({discountPct}%):</span>
+                    <span className="font-semibold">-{formatINR(discountAmount)}</span>
+                  </div>
                 )}
 
                 <div className="flex justify-between py-1 border-b border-slate-100">
-                  <span className="text-slate-600">{discountAmount > 0 ? "Negotiated Service Amount:" : "Taxable Amount:"}</span>
+                  <span className="text-slate-600">Taxable Amount:</span>
                   <span className="font-semibold text-slate-800">{formatINR(negotiatedServiceAmount)}</span>
                 </div>
 
@@ -671,64 +817,82 @@ export function InvoicePreviewModal({
               </div>
             </div>
 
-            {/* Payment Receipts & Allocation History */}
-            {invoice.allocations && invoice.allocations.length > 0 && (
-              <div className="pt-4 border-t border-slate-200">
-                <div className="flex items-center justify-between mb-2">
-                  <h5 className="font-bold text-[#243E76] uppercase tracking-wider text-[11px] flex items-center gap-1.5">
-                    <CheckCircle2 size={13} className="text-emerald-600" />
-                    <span>Payment Receipts & Allocation History</span>
-                  </h5>
-                  <span className="text-[10px] text-slate-500 font-medium">
-                    Total Credited: <strong className="text-emerald-700">{formatINR(amountPaid)}</strong>
-                  </span>
-                </div>
-                <div className="overflow-x-auto rounded border border-slate-200">
-                  <table className="w-full text-left text-[11px] border-collapse bg-slate-50/50">
-                    <thead>
-                      <tr className="bg-slate-100 text-slate-600 font-semibold border-b border-slate-200">
-                        <th className="py-1.5 px-2.5">Date</th>
-                        <th className="py-1.5 px-2.5">Method</th>
-                        <th className="py-1.5 px-2.5">Reference / UTR</th>
-                        <th className="py-1.5 px-2.5 text-center">Status</th>
-                        <th className="py-1.5 px-2.5 text-right font-bold">Allocated Amount</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-slate-200">
-                      {invoice.allocations.map((alloc: any, idx: number) => {
-                        const pay = alloc.payment || {};
-                        const allocAmt = Number(alloc.allocated_amount) || 0;
-                        return (
-                          <tr key={alloc.id || idx} className="hover:bg-slate-50 transition-colors">
-                            <td className="py-1.5 px-2.5 font-medium text-slate-800">
-                              {pay.payment_date || alloc.created_at?.split("T")[0] || "-"}
-                            </td>
-                            <td className="py-1.5 px-2.5 text-slate-600">{pay.payment_method || "Bank Transfer"}</td>
-                            <td className="py-1.5 px-2.5 font-mono text-[10px] text-slate-500">
-                              {pay.transaction_ref || "-"}
-                            </td>
-                            <td className="py-1.5 px-2.5 text-center">
-                              <span
-                                className={`inline-block px-1.5 py-0.5 rounded text-[9px] font-semibold border ${
-                                  pay.status === "Verified"
-                                    ? "bg-emerald-50 text-emerald-700 border-emerald-200"
-                                    : "bg-amber-50 text-amber-700 border-amber-200"
-                                }`}
-                              >
-                                {pay.status || "Verified"}
-                              </span>
-                            </td>
-                            <td className="py-1.5 px-2.5 text-right font-bold text-emerald-700 font-sans font-number">
-                              +{formatINR(allocAmt)}
-                            </td>
-                          </tr>
-                        );
-                      })}
-                    </tbody>
-                  </table>
-                </div>
+            {/* Bottom Grid: Trust QR (Left) + Payment Receipts & Allocation History (Right) */}
+            <div className="pt-4 border-t border-slate-200 grid grid-cols-1 md:grid-cols-[170px_1fr] gap-6 items-start break-inside-avoid">
+              {/* BRAND360s Trust QR Section */}
+              <div className="rounded-lg border border-slate-200 overflow-hidden bg-white">
+                <img
+                  src="/brand360s-trust-qr.jpeg"
+                  alt="BRAND360s Trust QR — Your trusted partner."
+                  className="w-full h-auto object-contain block"
+                />
               </div>
-            )}
+
+              {/* Payment Receipts & Allocation History */}
+              <div>
+                {invoice.allocations && invoice.allocations.length > 0 ? (
+                  <div>
+                    <div className="flex items-center justify-between mb-2">
+                      <h5 className="font-bold text-[#243E76] uppercase tracking-wider text-[11px] flex items-center gap-1.5">
+                        <CheckCircle2 size={13} className="text-emerald-600" />
+                        <span>Payment Receipts & Allocation History</span>
+                      </h5>
+                      <span className="text-[10px] text-slate-500 font-medium">
+                        Total Credited: <strong className="text-emerald-700">{formatINR(amountPaid)}</strong>
+                      </span>
+                    </div>
+                    <div className="overflow-x-auto rounded border border-slate-200">
+                      <table className="w-full text-left text-[11px] border-collapse bg-slate-50/50">
+                        <thead>
+                          <tr className="bg-slate-100 text-slate-600 font-semibold border-b border-slate-200">
+                            <th className="py-1.5 px-2.5">Date</th>
+                            <th className="py-1.5 px-2.5">Method</th>
+                            <th className="py-1.5 px-2.5">Reference / UTR</th>
+                            <th className="py-1.5 px-2.5 text-center">Status</th>
+                            <th className="py-1.5 px-2.5 text-right font-bold">Allocated Amount</th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-slate-200">
+                          {invoice.allocations.map((alloc: any, idx: number) => {
+                            const pay = alloc.payment || {};
+                            const allocAmt = Number(alloc.allocated_amount) || 0;
+                            return (
+                              <tr key={alloc.id || idx} className="hover:bg-slate-50 transition-colors">
+                                <td className="py-1.5 px-2.5 font-medium text-slate-800">
+                                  {pay.payment_date || alloc.created_at?.split("T")[0] || "-"}
+                                </td>
+                                <td className="py-1.5 px-2.5 text-slate-600">{pay.payment_method || "Bank Transfer"}</td>
+                                <td className="py-1.5 px-2.5 font-mono text-[10px] text-slate-500">
+                                  {pay.transaction_ref || "-"}
+                                </td>
+                                <td className="py-1.5 px-2.5 text-center">
+                                  <span
+                                    className={`inline-block px-1.5 py-0.5 rounded text-[9px] font-semibold border ${
+                                      pay.status === "Verified"
+                                        ? "bg-emerald-50 text-emerald-700 border-emerald-200"
+                                        : "bg-amber-50 text-amber-700 border-amber-200"
+                                    }`}
+                                  >
+                                    {pay.status || "Verified"}
+                                  </span>
+                                </td>
+                                <td className="py-1.5 px-2.5 text-right font-bold text-emerald-700 font-sans font-number">
+                                  +{formatINR(allocAmt)}
+                                </td>
+                              </tr>
+                            );
+                          })}
+                        </tbody>
+                      </table>
+                    </div>
+                  </div>
+                ) : (
+                  <div className="text-[11px] text-slate-400 italic py-2">
+                    No payment allocations recorded yet.
+                  </div>
+                )}
+              </div>
+            </div>
 
             {/* Terms and Signature */}
             <div className="pt-6 border-t border-slate-200 grid grid-cols-2 gap-6 text-[10px] text-slate-500">
@@ -748,6 +912,226 @@ export function InvoicePreviewModal({
           </div>
         </div>
       </div>
+
+      {editingItem && (
+        <div className="fixed inset-0 z-[10000] flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs print:hidden">
+          <div className="bg-white rounded-2xl shadow-xl border border-slate-200 max-w-lg w-full overflow-hidden flex flex-col max-h-[85vh]">
+            <div className="px-5 py-3.5 border-b border-slate-100 flex items-center justify-between bg-slate-50/50">
+              <div>
+                <h3 className="text-sm font-bold text-slate-900">Edit Deliverables</h3>
+                <p className="text-[11px] text-slate-500">{editingItem.description}</p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setEditingItem(null)}
+                className="text-slate-400 hover:text-slate-700 p-1 rounded-md"
+              >
+                <X size={16} />
+              </button>
+            </div>
+            <div className="p-5 space-y-3 overflow-y-auto flex-1 text-xs">
+              {/* Add from Deliverables Library */}
+              <div className="relative">
+                <button
+                  type="button"
+                  onClick={() => setShowLibraryDropdown((v) => !v)}
+                  className="w-full flex items-center justify-between px-3 py-2 bg-slate-50 hover:bg-slate-100 border border-slate-200 rounded-lg text-xs font-semibold text-[#243E76] cursor-pointer"
+                >
+                  <span>Add from Deliverables Library ({libraryDeliverables.length})</span>
+                  <span className="text-[10px] text-slate-500">{showLibraryDropdown ? "Hide" : "Browse"}</span>
+                </button>
+                {showLibraryDropdown && (
+                  <div className="mt-1.5 border border-slate-200 rounded-lg bg-white shadow-md p-2 space-y-2">
+                    <input
+                      type="text"
+                      value={librarySearch}
+                      onChange={(e) => setLibrarySearch(e.target.value)}
+                      placeholder="Search deliverables library..."
+                      className="w-full px-2.5 py-1.5 border border-slate-200 rounded text-xs focus:outline-none focus:border-[#0481A2]"
+                    />
+                    <div className="max-h-40 overflow-y-auto space-y-1">
+                      {libraryDeliverables
+                        .filter((libItem) =>
+                          libItem.toLowerCase().includes(librarySearch.trim().toLowerCase())
+                        )
+                        .map((libItem, lIdx) => {
+                          const alreadyAdded = editingItem.deliverables.some(
+                            (d) => d.trim().toLowerCase() === libItem.trim().toLowerCase()
+                          );
+                          return (
+                            <button
+                              key={lIdx}
+                              type="button"
+                              disabled={alreadyAdded}
+                              onClick={() => {
+                                if (alreadyAdded) return;
+                                setEditingItem({
+                                  ...editingItem,
+                                  deliverables: [...editingItem.deliverables, libItem],
+                                });
+                              }}
+                              className={`w-full text-left px-2.5 py-1.5 rounded text-xs flex items-center justify-between gap-2 ${
+                                alreadyAdded
+                                  ? "bg-slate-50 text-slate-400 cursor-not-allowed"
+                                  : "hover:bg-cyan-50 text-slate-700 cursor-pointer"
+                              }`}
+                            >
+                              <span className="truncate">{libItem}</span>
+                              <span className="text-[10px] font-semibold shrink-0 text-[#0481A2]">
+                                {alreadyAdded ? "Added" : "+ Add"}
+                              </span>
+                            </button>
+                          );
+                        })}
+                      {libraryDeliverables.filter((libItem) =>
+                        libItem.toLowerCase().includes(librarySearch.trim().toLowerCase())
+                      ).length === 0 && (
+                        <p className="text-[11px] text-slate-400 text-center py-2">
+                          No matching deliverables in library.
+                        </p>
+                      )}
+                    </div>
+                  </div>
+                )}
+              </div>
+
+              {/* Add Custom Deliverable */}
+              <div className="space-y-1.5">
+                <div className="flex gap-2">
+                  <input
+                    type="text"
+                    value={newDeliverableText}
+                    onChange={(e) => setNewDeliverableText(e.target.value)}
+                    onKeyDown={async (e) => {
+                      if (e.key === "Enter") {
+                        e.preventDefault();
+                        const t = newDeliverableText.trim();
+                        if (!t) return;
+                        if (editingItem.deliverables.some((d) => d.toLowerCase() === t.toLowerCase())) return;
+                        setEditingItem({ ...editingItem, deliverables: [...editingItem.deliverables, t] });
+                        setNewDeliverableText("");
+                        if (saveToLibrary) {
+                          await addServiceDeliverableToLibraryAction({
+                            serviceName: editingItem.description,
+                            deliverable: t,
+                          });
+                          setLibraryDeliverables((prev) =>
+                            prev.some((x) => x.toLowerCase() === t.toLowerCase()) ? prev : [...prev, t]
+                          );
+                        }
+                      }
+                    }}
+                    placeholder="Add custom deliverable..."
+                    className="flex-1 px-3 py-1.5 border border-slate-200 rounded-lg focus:outline-none focus:border-[#0481A2]"
+                  />
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      const t = newDeliverableText.trim();
+                      if (!t) return;
+                      if (editingItem.deliverables.some((d) => d.toLowerCase() === t.toLowerCase())) return;
+                      setEditingItem({ ...editingItem, deliverables: [...editingItem.deliverables, t] });
+                      setNewDeliverableText("");
+                      if (saveToLibrary) {
+                        await addServiceDeliverableToLibraryAction({
+                          serviceName: editingItem.description,
+                          deliverable: t,
+                        });
+                        setLibraryDeliverables((prev) =>
+                          prev.some((x) => x.toLowerCase() === t.toLowerCase()) ? prev : [...prev, t]
+                        );
+                      }
+                    }}
+                    className="px-3 py-1.5 font-semibold text-white bg-[#0481A2] hover:bg-[#036c88] rounded-lg cursor-pointer"
+                  >
+                    + Add
+                  </button>
+                </div>
+                <label className="inline-flex items-center gap-1.5 text-[11px] text-slate-600 cursor-pointer select-none">
+                  <input
+                    type="checkbox"
+                    checked={saveToLibrary}
+                    onChange={(e) => setSaveToLibrary(e.target.checked)}
+                    className="rounded border-slate-300 text-[#0481A2] focus:ring-[#0481A2]"
+                  />
+                  <span>Save this custom deliverable to the reusable library</span>
+                </label>
+              </div>
+              <div className="space-y-1.5">
+                {editingItem.deliverables.map((d, idx) => (
+                  <div key={idx} className="flex items-center gap-1.5">
+                    <input
+                      type="text"
+                      value={d}
+                      onChange={(e) => {
+                        const next = [...editingItem.deliverables];
+                        next[idx] = e.target.value;
+                        setEditingItem({ ...editingItem, deliverables: next });
+                      }}
+                      className="flex-1 px-2.5 py-1.5 border border-slate-200 rounded-lg text-xs"
+                    />
+                    <button
+                      type="button"
+                      disabled={idx === 0}
+                      onClick={() => {
+                        const next = [...editingItem.deliverables];
+                        [next[idx - 1], next[idx]] = [next[idx], next[idx - 1]];
+                        setEditingItem({ ...editingItem, deliverables: next });
+                      }}
+                      className="px-2 py-1 border border-slate-200 rounded text-[11px] disabled:opacity-40 cursor-pointer"
+                      title="Move up"
+                    >
+                      ↑
+                    </button>
+                    <button
+                      type="button"
+                      disabled={idx === editingItem.deliverables.length - 1}
+                      onClick={() => {
+                        const next = [...editingItem.deliverables];
+                        [next[idx + 1], next[idx]] = [next[idx], next[idx + 1]];
+                        setEditingItem({ ...editingItem, deliverables: next });
+                      }}
+                      className="px-2 py-1 border border-slate-200 rounded text-[11px] disabled:opacity-40 cursor-pointer"
+                      title="Move down"
+                    >
+                      ↓
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setEditingItem({
+                          ...editingItem,
+                          deliverables: editingItem.deliverables.filter((_, i) => i !== idx),
+                        })
+                      }
+                      className="px-2 py-1 text-rose-600 hover:bg-rose-50 rounded text-[11px] font-semibold cursor-pointer"
+                    >
+                      Delete
+                    </button>
+                  </div>
+                ))}
+              </div>
+            </div>
+            <div className="px-5 py-3 border-t border-slate-100 flex justify-end gap-2 bg-slate-50/50">
+              <button
+                type="button"
+                onClick={() => setEditingItem(null)}
+                className="px-3.5 py-1.5 font-semibold text-slate-600 hover:bg-slate-100 rounded-lg text-xs cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={isSavingDeliverables}
+                onClick={handleSaveDeliverables}
+                className="px-4 py-1.5 font-semibold text-white bg-[#0481A2] hover:bg-[#036c88] rounded-lg text-xs disabled:opacity-60 cursor-pointer"
+              >
+                {isSavingDeliverables ? "Saving..." : "Save Changes"}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

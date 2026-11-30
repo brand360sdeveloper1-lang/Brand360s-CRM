@@ -49,7 +49,7 @@ export async function fetchEmployeesAction() {
     .eq("id", user.id)
     .single();
 
-  if (currentProfile?.role !== "admin") {
+  if (currentProfile?.role?.toLowerCase() !== "admin") {
     return [];
   }
 
@@ -101,7 +101,7 @@ export async function createEmployeeAction(
     .eq("id", user.id)
     .single();
 
-  if (currentProfile?.role !== "admin" || !currentProfile.is_active) {
+  if (currentProfile?.role?.toLowerCase() !== "admin" || !currentProfile.is_active) {
     return { error: "Only active administrators can onboard new employees." };
   }
 
@@ -281,7 +281,7 @@ export async function toggleEmployeeStatusAction(
     .eq("id", user.id)
     .single();
 
-  if (currentProfile?.role !== "admin") {
+  if (currentProfile?.role?.toLowerCase() !== "admin") {
     return { error: "Unauthorized." };
   }
 
@@ -321,7 +321,7 @@ export async function updateEmployeeProfileAction(
     .eq("id", user.id)
     .single();
 
-  if (currentProfile?.role !== "admin") {
+  if (currentProfile?.role?.toLowerCase() !== "admin") {
     return { error: "Unauthorized." };
   }
 
@@ -600,7 +600,7 @@ export async function deleteEmployeeAction(employeeId: string): Promise<Employee
     .eq("id", user.id)
     .single();
 
-  if (currentProfile?.role !== "admin") {
+  if (currentProfile?.role?.toLowerCase() !== "admin") {
     return { error: "Admin authorization required to delete employees." };
   }
 

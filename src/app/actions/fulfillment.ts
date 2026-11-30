@@ -59,7 +59,7 @@ export async function fetchServiceStageDetailsAction(serviceId: string): Promise
     .eq("id", user.id)
     .single();
 
-  const isAdmin = profile?.role === "admin";
+  const isAdmin = profile?.role?.toLowerCase() === "admin";
 
   // 2. Fetch service with client
   const { data: service, error: svcError } = await supabase
@@ -173,7 +173,7 @@ export async function updateServiceFulfillmentStageAction(params: {
     .eq("id", user.id)
     .single();
 
-  const isAdmin = profile?.role === "admin";
+  const isAdmin = profile?.role?.toLowerCase() === "admin";
 
   // 2. Fetch service & verify RBAC
   const { data: service, error: svcErr } = await supabase

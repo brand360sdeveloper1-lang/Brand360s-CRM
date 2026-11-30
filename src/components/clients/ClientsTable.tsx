@@ -1,5 +1,6 @@
 "use client";
 
+import React from "react";
 import Link from "next/link";
 import {
   ArrowUpRight,
@@ -268,7 +269,7 @@ export function ClientsTable({
                     : 0);
 
                 return (
-                  <tr key={client.id} className="contents">
+                  <React.Fragment key={client.id}>
                     {/* Master Row */}
                     <tr
                       className={cn(
@@ -401,10 +402,10 @@ export function ClientsTable({
 
                       {/* 10. Next Due Date with Red Calendar Badge */}
                       <td className="py-3 px-2 sm:px-3 text-center align-middle whitespace-nowrap">
-                        {client.nextPaymentDueDate && client.nextPaymentDueDate !== "-" ? (
+                        {client.nextActionDueDate && client.nextActionDueDate !== "-" ? (
                           <div className="inline-flex items-center gap-1.5 px-2 py-1 rounded-lg bg-rose-50 border border-rose-200 text-rose-700 text-xs font-bold font-sans font-number shadow-2xs">
                             <Calendar size={13} className="text-rose-500 shrink-0" />
-                            <span>{formatDate(client.nextPaymentDueDate)}</span>
+                            <span>{formatDate(client.nextActionDueDate)}</span>
                           </div>
                         ) : (
                           <span className="text-slate-400 text-xs font-medium">-</span>
@@ -785,7 +786,7 @@ export function ClientsTable({
                           </div>
                         </td>
                       </tr>
-                  </tr>
+                  </React.Fragment>
                 );
               })
             )}

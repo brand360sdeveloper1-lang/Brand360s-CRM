@@ -61,7 +61,7 @@ export async function generateInvoiceFromInstallmentAction(params: {
     .eq("id", user.id)
     .single();
 
-  const isAdmin = profile?.role === "admin";
+  const isAdmin = profile?.role?.toLowerCase() === "admin";
   const client: any = Array.isArray(installment.client) ? installment.client[0] : installment.client;
   const isAssigned =
     client &&

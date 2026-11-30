@@ -22,18 +22,18 @@ function getAdminClient() {
  * and follow-up reminders directly from database records, merged with persisted notifications.
  */
 export async function fetchNotificationsAction(
-  category: "all" | "alert" | "update" = "all",
+  category: "all" | "target" | "followup" | "alert" | "update" = "all",
   limit: number = 30
 ): Promise<{ notifications: NotificationItem[]; unreadCount: number; counts: NotificationCounts }> {
   if (!isSupabaseConfigured()) {
-    return { notifications: [], unreadCount: 0, counts: { all: 0, alert: 0, update: 0, unread: 0 } };
+    return { notifications: [], unreadCount: 0, counts: { all: 0, target: 0, followup: 0, alert: 0, update: 0, unread: 0 } };
   }
 
   try {
     const supabase = await createClient();
 
     const { data: { user } } = await supabase.auth.getUser();
-    if (!user) return { notifications: [], unreadCount: 0, counts: { all: 0, alert: 0, update: 0, unread: 0 } };
+    if (!user) return { notifications: [], unreadCount: 0, counts: { all: 0, target: 0, followup: 0, alert: 0, update: 0, unread: 0 } };
 
     // Get user profile to check role
     const { data: profile } = await supabase
@@ -42,7 +42,7 @@ export async function fetchNotificationsAction(
       .eq("id", user.id)
       .maybeSingle();
 
-    const isAdmin = profile?.role === "admin";
+    const isAdmin = profile?.role?.toLowerCase() === "admin";
     const currentUserId = user.id;
 
     // Timezone safe calculations based on Asia/Kolkata
@@ -165,9 +165,13 @@ export async function fetchNotificationsAction(
       }
     }
 
-    // 2. Fetch Pending Follow-ups (Due today, overdue, or due within next 7 days)
-    let followupsQuery = supabase
-      .from("follow_ups")
+    // 2. Fetch Active Client Follow-ups from public.client_follow_ups
+    const todayIstStr = new Intl.DateTimeFormat("en-CA", {
+      timeZone: "Asia/Kolkata",
+    }).format(new Date());
+
+    let clientFollowupsQuery = supabase
+      .from("client_follow_ups")
       .select(`
         id,
         client_id,
@@ -182,74 +186,73 @@ export async function fetchNotificationsAction(
         client:clients!client_id (
           id,
           company_name
+        ),
+        assigned_profile:profiles!assigned_to (
+          full_name
         )
       `)
-      .not("status", "ilike", "%completed%")
-      .lte("due_date", sevenDaysAheadStr);
+      .not("status", "in", '("Completed","Cancelled","Deleted")');
 
     if (!isAdmin) {
-      followupsQuery = followupsQuery.eq("assigned_to", currentUserId);
+      clientFollowupsQuery = clientFollowupsQuery.eq("assigned_to", currentUserId);
     }
 
-    const { data: followups } = await followupsQuery;
+    const { data: followups, error: followupsErr } = await clientFollowupsQuery;
+    if (followupsErr) {
+      console.error("[fetchNotificationsAction] Error fetching client_follow_ups:", {
+        code: followupsErr.code,
+        message: followupsErr.message,
+      });
+    }
 
     if (followups && followups.length > 0) {
-      for (const f of followups) {
-        const dueDateStr = f.due_date?.includes("T") ? f.due_date.split("T")[0] : f.due_date;
+      const todayMs = new Date(`${todayIstStr}T00:00:00Z`).getTime();
+      const sortedFollowups = [...followups].sort((a: any, b: any) => {
+        const aDate = String(a.due_date || "").slice(0, 10);
+        const bDate = String(b.due_date || "").slice(0, 10);
+        const aDiff = Math.round((new Date(`${aDate}T00:00:00Z`).getTime() - todayMs) / 86400000);
+        const bDiff = Math.round((new Date(`${bDate}T00:00:00Z`).getTime() - todayMs) / 86400000);
+        const getGroup = (d: number) => (d < 0 ? 0 : d === 0 ? 1 : d === 1 ? 2 : d <= 7 ? 3 : d <= 14 ? 4 : 5);
+        const gA = getGroup(aDiff);
+        const gB = getGroup(bDiff);
+        if (gA !== gB) return gA - gB;
+        if (gA === 0) return bDiff - aDiff; // Overdue: closest past due date first
+        if (aDiff !== bDiff) return aDiff - bDiff; // Upcoming: nearest due date first
+        return new Date(b.created_at || 0).getTime() - new Date(a.created_at || 0).getTime();
+      });
+
+      for (const f of sortedFollowups) {
+        const dueDateStr = String(f.due_date || "").slice(0, 10);
         if (!dueDateStr) continue;
+        const diffDays = Math.round((new Date(`${dueDateStr}T00:00:00Z`).getTime() - todayMs) / 86400000);
+        const clientObj = Array.isArray(f.client) ? f.client[0] : f.client;
+        const assigneeObj = Array.isArray(f.assigned_profile) ? f.assigned_profile[0] : f.assigned_profile;
+        const companyName = clientObj?.company_name || "Client";
+        const assigneeName = assigneeObj?.full_name || "Unassigned";
 
-        const [fy, fm, fd] = dueDateStr.split("-").map(Number);
-        const dueDateObj = new Date(fy, fm - 1, fd);
-        const diffDays = Math.round((dueDateObj.getTime() - todayKolkata.getTime()) / (1000 * 60 * 60 * 24));
-
-        let formattedDueDate = dueDateStr;
-        try {
-          formattedDueDate = dueDateObj.toLocaleDateString("en-IN", {
-            day: "2-digit",
-            month: "short",
-            year: "numeric",
-          });
-        } catch {}
-
-        const clientName = (f.client as any)?.company_name || "Client";
-        const priorityLabel = f.priority ? `[${f.priority}] ` : "";
-
-        let title = "";
-        let message = "";
         let notifType: NotificationType = "followup_due";
-        let badgeColor: "red" | "orange" = "orange";
-
+        let statusText = "Upcoming";
         if (diffDays < 0) {
-          const overdueDays = Math.abs(diffDays);
-          title = `Overdue Follow-up: ${f.title}`;
-          message = `${priorityLabel}${clientName} • Client follow-up overdue by ${overdueDays}d (${formattedDueDate}). Please complete the pending follow-up.`;
           notifType = "followup_overdue";
-          badgeColor = "red";
+          statusText = `Overdue (${Math.abs(diffDays)}d)`;
         } else if (diffDays === 0) {
-          title = `Follow-up Due Today: ${f.title}`;
-          message = `${priorityLabel}${clientName} • ${f.follow_up_type || "Follow-up"} is scheduled for today (${formattedDueDate}).`;
           notifType = "followup_due";
-          badgeColor = "red";
-        } else {
-          title = `Upcoming Follow-up: ${f.title}`;
-          message = `${priorityLabel}${clientName} • Reminder due on ${formattedDueDate} (${diffDays} days left).`;
-          notifType = "followup_due";
-          badgeColor = "orange";
+          statusText = "Due Today";
+        } else if (diffDays === 1) {
+          statusText = "Due Tomorrow";
         }
 
         const notifId = `followup-${f.id}-${dueDateStr}`;
         const isRead = sessionReadNotifications.has(notifId);
-
         dynamicAlerts.push({
           id: notifId,
           recipient_id: currentUserId,
-          title,
-          message,
+          title: `${f.title || "Follow-up"} • ${statusText}`,
+          message: `${companyName} • ${f.follow_up_type || "Call"} • ${assigneeName} • Due ${dueDateStr}`,
           type: notifType,
-          category: "alert",
-          badge_label: "Follow-up",
-          badge_color: badgeColor,
-          entity_type: "follow_ups",
+          category: "followup" as any,
+          badge_color: diffDays < 0 ? "red" : diffDays === 0 ? "orange" : "blue",
+          entity_type: "client_follow_ups",
           entity_id: f.id,
           action_url: "/follow-ups",
           is_read: isRead,
@@ -594,13 +597,19 @@ export async function fetchNotificationsAction(
     // Calculate actual category counts before filtering
     const counts: NotificationCounts = {
       all: allItems.length,
+      target: allItems.filter((n) => (n.category as string) === "target" || (n.category === "alert" && !n.id.startsWith("followup-"))).length,
+      followup: allItems.filter((n) => (n.category as string) === "followup" || n.id.startsWith("followup-")).length,
       alert: allItems.filter((n) => n.category === "alert").length,
       update: allItems.filter((n) => n.category === "update").length,
       unread: allItems.filter((n) => !n.is_read).length,
     };
 
     let result = allItems;
-    if (category !== "all") {
+    if (category === "target" || category === "alert") {
+      result = result.filter((n) => (n.category as string) === "target" || (n.category === "alert" && !n.id.startsWith("followup-")));
+    } else if (category === "followup") {
+      result = result.filter((n) => (n.category as string) === "followup" || n.id.startsWith("followup-"));
+    } else if (category !== "all") {
       result = result.filter((n) => n.category === category);
     }
 
@@ -620,7 +629,7 @@ export async function fetchNotificationsAction(
     };
   } catch (err) {
     console.error("Error in fetchNotificationsAction:", err);
-    return { notifications: [], unreadCount: 0, counts: { all: 0, alert: 0, update: 0, unread: 0 } };
+    return { notifications: [], unreadCount: 0, counts: { all: 0, target: 0, followup: 0, alert: 0, update: 0, unread: 0 } };
   }
 }
 
