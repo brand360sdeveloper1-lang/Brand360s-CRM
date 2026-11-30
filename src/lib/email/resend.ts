@@ -40,7 +40,7 @@ export async function sendEmailWithResend(options: SendEmailOptions): Promise<Se
 
   // Sender preference: custom env -> options.from -> default verified or onboarding domain
   const configuredSender = process.env.RESEND_FROM_EMAIL?.trim();
-  const defaultSender = configuredSender || "BRAND 360s Invoicing <invoices@brand360s.co>";
+  const defaultSender = configuredSender || "Brand360s CRM <onboarding@resend.dev>";
   const sender = options.from || defaultSender;
 
   const toRecipients = Array.isArray(options.to) ? options.to.filter(Boolean) : [options.to].filter(Boolean);
