@@ -36,6 +36,7 @@ interface ReportsContentTabsProps {
   clientGrowth: ClientGrowthData[];
   clientList?: ClientReportItem[];
   followupReport?: FollowupReportData;
+  dateRange?: string;
 }
 
 export function ReportsContentTabs({
@@ -45,6 +46,7 @@ export function ReportsContentTabs({
   clientGrowth,
   clientList = [],
   followupReport,
+  dateRange = "all",
 }: ReportsContentTabsProps) {
   const [activeTab, setActiveTab] = useState<
     "financial" | "clients" | "employees" | "services" | "followups"
@@ -98,6 +100,39 @@ export function ReportsContentTabs({
       (s) => s.serviceName.toLowerCase().includes(q) || s.category.toLowerCase().includes(q)
     );
   }, [serviceBreakdown, searchQuery]);
+
+  const monthlyTotals = useMemo(() => {
+    return filteredMonthly.reduce(
+      (acc, curr) => ({
+        invoiced: acc.invoiced + curr.invoiced,
+        received: acc.received + curr.received,
+        paymentDue: acc.paymentDue + curr.paymentDue,
+      }),
+      { invoiced: 0, received: 0, paymentDue: 0 }
+    );
+  }, [filteredMonthly]);
+
+  const overallMonthlyCollectionRate =
+    monthlyTotals.invoiced > 0
+      ? Math.round((monthlyTotals.received / monthlyTotals.invoiced) * 100)
+      : 0;
+
+  const dateRangeLabel = useMemo(() => {
+    switch (dateRange) {
+      case "this-month":
+        return "This Month";
+      case "last-month":
+        return "Last Month";
+      case "last-3-months":
+        return "Last 3 Months";
+      case "last-6-months":
+        return "Last 6 Months";
+      case "this-year":
+        return "This Year";
+      default:
+        return "All Time";
+    }
+  }, [dateRange]);
 
   return (
     <div className="space-y-4">
@@ -214,10 +249,15 @@ export function ReportsContentTabs({
           <div className="bg-white border border-[#E2E8F0] rounded-2xl shadow-2xs overflow-hidden">
             <div className="p-4 border-b border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-slate-50/50">
               <div>
-                <h3 className="font-bold text-sm text-[#1B3260]">
-                  Monthly Collection &amp; Billing Summary
-                </h3>
-                <p className="text-xs text-slate-500">
+                <div className="flex items-center gap-2">
+                  <h3 className="font-bold text-sm text-[#1B3260]">
+                    Monthly Collection &amp; Billing Summary
+                  </h3>
+                  <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-[#0481A2]/10 text-[#0481A2] border border-[#0481A2]/20">
+                    {dateRangeLabel}
+                  </span>
+                </div>
+                <p className="text-xs text-slate-500 mt-0.5">
                   Real-time invoice generation, verified payment receipts, and outstanding dues
                 </p>
               </div>
@@ -290,6 +330,37 @@ export function ReportsContentTabs({
                     ))
                   )}
                 </tbody>
+                {filteredMonthly.length > 1 && (
+                  <tfoot>
+                    <tr className="bg-slate-50/90 font-bold border-t-2 border-slate-200">
+                      <td className="py-3 px-4 text-slate-900 font-extrabold uppercase text-[11px] tracking-wider">
+                        Total ({filteredMonthly.length} Months)
+                      </td>
+                      <td className="py-3 px-4 text-right font-number font-extrabold text-slate-900">
+                        {formatINR(monthlyTotals.invoiced)}
+                      </td>
+                      <td className="py-3 px-4 text-right font-number font-extrabold text-emerald-700">
+                        {formatINR(monthlyTotals.received)}
+                      </td>
+                      <td className="py-3 px-4 text-right font-number font-extrabold text-amber-800">
+                        {formatINR(monthlyTotals.paymentDue)}
+                      </td>
+                      <td className="py-3 px-4 text-right">
+                        <span
+                          className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-bold ${
+                            overallMonthlyCollectionRate >= 75
+                              ? "bg-emerald-50 text-emerald-700 border border-emerald-200"
+                              : overallMonthlyCollectionRate >= 40
+                              ? "bg-amber-50 text-amber-700 border border-amber-200"
+                              : "bg-rose-50 text-rose-700 border border-rose-200"
+                          }`}
+                        >
+                          {overallMonthlyCollectionRate}%
+                        </span>
+                      </td>
+                    </tr>
+                  </tfoot>
+                )}
               </table>
             </div>
           </div>

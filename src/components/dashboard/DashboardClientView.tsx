@@ -5,11 +5,8 @@ import { DashboardHeader } from "@/components/dashboard/DashboardHeader";
 import { DashboardKpiRow } from "@/components/dashboard/DashboardKpiRow";
 import { FollowupSummaryRow } from "@/components/dashboard/FollowupSummaryRow";
 import { ServiceDeadlinesCard } from "@/components/dashboard/ServiceDeadlinesCard";
-import { ClientFinancialSummaryCard } from "@/components/dashboard/ClientFinancialSummaryCard";
 import { RevenueChart } from "@/components/dashboard/RevenueChart";
 import { ServiceStatusChart } from "@/components/dashboard/ServiceStatusChart";
-import { SalesPipelineCard } from "@/components/dashboard/SalesPipelineCard";
-import { RecentClientsTable } from "@/components/dashboard/RecentClientsTable";
 import { TasksAlerts } from "@/components/dashboard/TasksAlerts";
 import { DashboardData, DashboardPeriod, fetchDashboardDataAction } from "@/app/actions/dashboard";
 
@@ -70,8 +67,10 @@ export function DashboardClientView({
         paymentDue={data.financials?.paymentDue ?? data.financials?.totalOutstanding ?? 0}
       />
 
-      {/* 3. Follow-up Command Center Row (Total Follow-ups from follow-ups page count, Today, Monthly, Future, Overdue) */}
+      {/* 3. Follow-up Command Center Row (Separated Client Follow-ups & Follow-up Page Pipeline) */}
       <FollowupSummaryRow
+        clientFollowupStats={data.clientFollowupStats}
+        pipelineFollowupStats={data.pipelineFollowupStats}
         total={data.followupStats?.total ?? 0}
         today={data.followupStats?.today ?? 0}
         thisMonth={data.followupStats?.thisMonth ?? 0}
@@ -80,7 +79,7 @@ export function DashboardClientView({
         userRole={userRole}
       />
 
-      {/* 4. Service Target Dates & Milestone Follow-ups (Target Dates, Due Dates, Delivery Deadlines, Monthly Completed) */}
+      {/* 4. Service Target Dates & Delivery Deadlines */}
       <ServiceDeadlinesCard
         deadlines={data.services?.targetDeadlines ?? []}
         activeCount={data.services?.activeCount ?? data.kpis.activeServices}
@@ -88,46 +87,26 @@ export function DashboardClientView({
         userRole={userRole}
       />
 
-      {/* 5. Client Financial Portfolio: Received & Balance Breakdown */}
-      <ClientFinancialSummaryCard
-        clients={data.clientFinancials ?? []}
-        totalAmount={data.financials?.totalAmount ?? data.kpis.totalAmount ?? ((data.financials?.totalCollected ?? 0) + (data.financials?.paymentDue ?? 0))}
-        totalCollected={data.financials?.totalCollected ?? data.kpis.paymentsReceived}
-        paymentDue={data.financials?.paymentDue ?? data.financials?.totalOutstanding ?? 0}
-        totalOutstanding={data.financials?.totalOutstanding ?? data.kpis.outstanding}
-        userRole={userRole}
-      />
-
-      {/* 6. Revenue Trend, Service Status & Sales Pipeline Charts */}
+      {/* 5. Analytics, Service Distribution & Actionable Alerts Grid */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-stretch">
         <div className="lg:col-span-5 flex flex-col">
           <RevenueChart
             data={data.monthlyRevenue}
             periodLabel={selectedPeriod}
-            totalInvoiced={data.revenueSummary.totalInvoiced}
-            totalReceived={data.revenueSummary.totalReceived}
+            totalInvoiced={data.financials?.totalAmount ?? data.kpis.totalAmount}
+            totalReceived={data.financials?.totalCollected ?? data.kpis.paymentsReceived}
           />
         </div>
         <div className="lg:col-span-4 flex flex-col">
           <ServiceStatusChart
             data={data.serviceStatuses}
-            totalTrackedServices={data.totalTrackedServices}
+            totalTrackedServices={data.services?.totalTracked ?? data.totalTrackedServices ?? 10}
           />
         </div>
         <div className="lg:col-span-3 flex flex-col">
-          <SalesPipelineCard data={data.salesPipeline} />
-        </div>
-      </div>
-
-      {/* 7. Bottom Row: Recent Clients & Tasks / Alerts */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-stretch">
-        <div className="lg:col-span-7 xl:col-span-8 flex flex-col">
-          <RecentClientsTable clients={data.recentClients} />
-        </div>
-        <div className="lg:col-span-5 xl:col-span-4 flex flex-col">
           <TasksAlerts
             overdueCount={data.alerts.overdueInvoices}
-            followupsTodayCount={data.followupStats?.today ?? data.alerts.prospectFollowupsToday}
+            followupsTodayCount={data.clientFollowupStats?.today ?? data.followupStats?.today ?? data.alerts.prospectFollowupsToday}
             renewalsDueCount={data.alerts.renewalsDue}
             servicesPendingDocsCount={data.services?.pendingCount ?? data.alerts.servicesPendingDocuments}
           />
