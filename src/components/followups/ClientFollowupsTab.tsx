@@ -194,7 +194,11 @@ export function ClientFollowupsTab({
           </button>
 
           <button
-            onClick={() => setIsModalOpen(true)}
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              setIsModalOpen(true);
+            }}
             className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-[#0481A2] hover:bg-[#036c88] text-white text-xs font-semibold rounded-lg shadow-xs transition-colors cursor-pointer"
           >
             <Plus size={14} />

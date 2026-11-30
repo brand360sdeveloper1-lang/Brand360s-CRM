@@ -36,7 +36,7 @@ export async function fetchDiscountRequestsAction(): Promise<DiscountRequestItem
     .eq("id", user.id)
     .maybeSingle();
 
-  if (profile?.role !== "admin") return [];
+  if (profile?.role?.toLowerCase() !== "admin") return [];
 
   const { data, error } = await supabase
     .from("client_services")
@@ -104,7 +104,7 @@ export async function approveDiscountRequestAction(
     .eq("id", user.id)
     .maybeSingle();
 
-  if (!profile || profile.is_active === false || profile.role !== "admin") {
+  if (!profile || profile.is_active === false || profile.role?.toLowerCase() !== "admin") {
     return { error: "Only an active Admin/CEO can approve discount requests." };
   }
 
@@ -179,7 +179,7 @@ export async function rejectDiscountRequestAction(
     .eq("id", user.id)
     .maybeSingle();
 
-  if (!profile || profile.is_active === false || profile.role !== "admin") {
+  if (!profile || profile.is_active === false || profile.role?.toLowerCase() !== "admin") {
     return { error: "Only an active Admin/CEO can reject discount requests." };
   }
 

@@ -33,14 +33,16 @@ interface NotificationBellDropdownProps {
 export function NotificationBellDropdown({ triggerClassName }: NotificationBellDropdownProps = {}) {
   const router = useRouter();
   const [isOpen, setIsOpen] = useState(false);
-  const [activeTab, setActiveTab] = useState<"all" | "alert" | "update">("all");
+  const [activeTab, setActiveTab] = useState<"update" | "target" | "followup">("target");
   const [notifications, setNotifications] = useState<NotificationItem[]>([]);
   const [unreadCount, setUnreadCount] = useState<number>(0);
   const [isLoading, setIsLoading] = useState<boolean>(false);
   const dropdownRef = useRef<HTMLDivElement>(null);
 
-  const [counts, setCounts] = useState<{ all: number; alert: number; update: number; unread: number }>({
+  const [counts, setCounts] = useState<{ all: number; target: number; followup: number; alert: number; update: number; unread: number }>({
     all: 0,
+    target: 0,
+    followup: 0,
     alert: 0,
     update: 0,
     unread: 0,
@@ -216,47 +218,47 @@ export function NotificationBellDropdown({ triggerClassName }: NotificationBellD
             )}
           </div>
 
-          {/* Category Tabs: All, Alerts, Updates */}
+          {/* Category Tabs: Updates, Targets, Follow-ups */}
           <div className="flex border-b border-slate-100 bg-slate-50/40 px-3 pt-1.5 gap-1 text-[11px] font-semibold">
-            <button
-              onClick={() => setActiveTab("all")}
-              className={`px-3 py-1.5 border-b-2 transition-colors cursor-pointer flex items-center gap-1.5 ${activeTab === "all"
-                  ? "border-[#0481A2] text-[#0481A2]"
-                  : "border-transparent text-slate-500 hover:text-slate-800"
-                }`}
-            >
-              <span>All</span>
-              {counts.all > 0 && (
-                <span className={`px-1.5 py-0.2 rounded-full text-[9px] font-bold ${activeTab === "all" ? "bg-cyan-50 text-[#0481A2]" : "bg-slate-200 text-slate-600"}`}>
-                  {counts.all}
-                </span>
-              )}
-            </button>
-            <button
-              onClick={() => setActiveTab("alert")}
-              className={`px-3 py-1.5 border-b-2 transition-colors cursor-pointer flex items-center gap-1.5 ${activeTab === "alert"
-                  ? "border-red-500 text-red-600"
-                  : "border-transparent text-slate-500 hover:text-slate-800"
-                }`}
-            >
-              <span>Alerts</span>
-              {counts.alert > 0 && (
-                <span className={`px-1.5 py-0.2 rounded-full text-[9px] font-bold ${activeTab === "alert" ? "bg-red-50 text-red-600" : "bg-slate-200 text-slate-600"}`}>
-                  {counts.alert}
-                </span>
-              )}
-            </button>
             <button
               onClick={() => setActiveTab("update")}
               className={`px-3 py-1.5 border-b-2 transition-colors cursor-pointer flex items-center gap-1.5 ${activeTab === "update"
-                  ? "border-[#243E76] text-[#243E76]"
+                  ? "border-[#0481A2] text-[#0481A2]"
                   : "border-transparent text-slate-500 hover:text-slate-800"
                 }`}
             >
               <span>Updates</span>
               {counts.update > 0 && (
-                <span className={`px-1.5 py-0.2 rounded-full text-[9px] font-bold ${activeTab === "update" ? "bg-blue-50 text-[#243E76]" : "bg-slate-200 text-slate-600"}`}>
+                <span className={`px-1.5 py-0.2 rounded-full text-[9px] font-bold ${activeTab === "update" ? "bg-cyan-50 text-[#0481A2]" : "bg-slate-200 text-slate-600"}`}>
                   {counts.update}
+                </span>
+              )}
+            </button>
+            <button
+              onClick={() => setActiveTab("target")}
+              className={`px-3 py-1.5 border-b-2 transition-colors cursor-pointer flex items-center gap-1.5 ${activeTab === "target"
+                  ? "border-red-500 text-red-600"
+                  : "border-transparent text-slate-500 hover:text-slate-800"
+                }`}
+            >
+              <span>Targets</span>
+              {counts.target > 0 && (
+                <span className={`px-1.5 py-0.2 rounded-full text-[9px] font-bold ${activeTab === "target" ? "bg-red-50 text-red-600" : "bg-slate-200 text-slate-600"}`}>
+                  {counts.target}
+                </span>
+              )}
+            </button>
+            <button
+              onClick={() => setActiveTab("followup")}
+              className={`px-3 py-1.5 border-b-2 transition-colors cursor-pointer flex items-center gap-1.5 ${activeTab === "followup"
+                  ? "border-[#243E76] text-[#243E76]"
+                  : "border-transparent text-slate-500 hover:text-slate-800"
+                }`}
+            >
+              <span>Follow-ups</span>
+              {counts.followup > 0 && (
+                <span className={`px-1.5 py-0.2 rounded-full text-[9px] font-bold ${activeTab === "followup" ? "bg-blue-50 text-[#243E76]" : "bg-slate-200 text-slate-600"}`}>
+                  {counts.followup}
                 </span>
               )}
             </button>
@@ -274,7 +276,7 @@ export function NotificationBellDropdown({ triggerClassName }: NotificationBellD
                 <Bell size={24} className="mx-auto text-slate-300 mb-2 stroke-[1.5]" />
                 <p className="font-semibold text-slate-600 text-xs">No notifications</p>
                 <p className="text-[11px] text-slate-400 mt-0.5">
-                  You are all caught up with alerts and activities.
+                  You are all caught up with targets and follow-ups.
                 </p>
               </div>
             ) : (

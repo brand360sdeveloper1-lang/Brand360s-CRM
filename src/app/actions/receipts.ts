@@ -3,6 +3,7 @@
 import { createClient } from "@/lib/supabase/server";
 import { createClient as createSupabaseClient } from "@supabase/supabase-js";
 import { revalidatePath } from "next/cache";
+import { sendEmailWithResend, buildReceiptEmailHtml } from "@/lib/email/resend";
 
 // Server-side helper to get authenticated service-role client for reliable financial document access
 function getServiceRoleClient() {
@@ -119,7 +120,7 @@ export async function generatePaymentReceiptAction(params: {
     .eq("id", user.id)
     .single();
 
-  const isAdmin = profile?.role === "admin";
+  const isAdmin = profile?.role?.toLowerCase() === "admin";
   const clientData: any = Array.isArray(payment.client) ? payment.client[0] : payment.client;
   const isAssigned =
     clientData &&
@@ -420,76 +421,32 @@ export async function sendReceiptEmailAction(
   }
 
   const receipt = receiptRes.receipt;
-  const recipientEmail = customRecipient || receipt.client?.email;
+  const recipientEmail = customRecipient?.trim() || receipt.client?.email?.trim();
 
   if (!recipientEmail) {
-    return { success: false, error: "Client does not have a registered email address." };
+    return { success: false, error: "Client does not have a registered email address. Please specify a recipient email." };
   }
 
-  const resendApiKey = process.env.RESEND_API_KEY;
+  const emailHtml = buildReceiptEmailHtml({
+    receiptNumber: receipt.receiptNumber,
+    clientName: receipt.client?.companyName || "Valued Client",
+    contactPerson: receipt.client?.contactPerson,
+    paymentDate: receipt.paymentDate,
+    amountReceived: Number(receipt.amountReceived) || 0,
+    paymentMethod: receipt.paymentMethod || "Electronic Transfer",
+    transactionRef: receipt.transactionRef,
+    invoiceNumber: receipt.invoice?.invoiceNumber,
+  });
 
-  if (resendApiKey && !resendApiKey.includes("your_resend_api_key")) {
-    try {
-      const response = await fetch("https://api.resend.com/emails", {
-        method: "POST",
-        headers: {
-          Authorization: `Bearer ${resendApiKey}`,
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({
-          from: "BRAND 360s Receipts <invoices@brand360s.co>",
-          to: [recipientEmail],
-          subject: `Payment Receipt ${receipt.receiptNumber} | BRAND 360s`,
-          html: `
-            <div style="font-family: sans-serif; color: #1e293b; max-width: 600px; margin: auto; padding: 24px; border: 1px solid #e2e8f0; border-radius: 12px; background: #ffffff;">
-              <h2 style="color: #243e76; margin-top: 0;">BRAND 360s</h2>
-              <p>Dear <strong>${receipt.client?.contactPerson || receipt.client?.companyName}</strong>,</p>
-              <p>Thank you for your payment. Here is your official payment acknowledgement receipt <strong>${receipt.receiptNumber}</strong>.</p>
-              <table style="width: 100%; border-collapse: collapse; margin: 20px 0; border: 1px solid #f1f5f9;">
-                <tr style="background: #f8fafc;">
-                  <td style="padding: 12px; font-weight: bold; border-bottom: 1px solid #e2e8f0;">Receipt Number:</td>
-                  <td style="padding: 12px; text-align: right; border-bottom: 1px solid #e2e8f0; font-family: monospace;">${receipt.receiptNumber}</td>
-                </tr>
-                <tr>
-                  <td style="padding: 12px; font-weight: bold; border-bottom: 1px solid #e2e8f0;">Amount Received:</td>
-                  <td style="padding: 12px; text-align: right; font-weight: bold; color: #0481A2; border-bottom: 1px solid #e2e8f0;">₹${Number(receipt.amountReceived).toLocaleString("en-IN")}</td>
-                </tr>
-                <tr style="background: #f8fafc;">
-                  <td style="padding: 12px; border-bottom: 1px solid #e2e8f0;">Payment Date:</td>
-                  <td style="padding: 12px; text-align: right; border-bottom: 1px solid #e2e8f0;">${receipt.paymentDate}</td>
-                </tr>
-                <tr>
-                  <td style="padding: 12px; border-bottom: 1px solid #e2e8f0;">Payment Method:</td>
-                  <td style="padding: 12px; text-align: right; border-bottom: 1px solid #e2e8f0;">${receipt.paymentMethod}</td>
-                </tr>
-                ${receipt.transactionRef ? `
-                <tr style="background: #f8fafc;">
-                  <td style="padding: 12px; border-bottom: 1px solid #e2e8f0;">Reference / UTR:</td>
-                  <td style="padding: 12px; text-align: right; border-bottom: 1px solid #e2e8f0; font-family: monospace;">${receipt.transactionRef}</td>
-                </tr>
-                ` : ""}
-                ${receipt.invoice?.invoiceNumber ? `
-                <tr>
-                  <td style="padding: 12px; border-bottom: 1px solid #e2e8f0;">Linked Invoice:</td>
-                  <td style="padding: 12px; text-align: right; border-bottom: 1px solid #e2e8f0; font-family: monospace;">${receipt.invoice.invoiceNumber}</td>
-                </tr>
-                ` : ""}
-              </table>
-              <p style="font-size: 13px; color: #64748b;">This is a computer-generated digital payment receipt issued by BRAND 360S PRIVATE LIMITED.</p>
-              <p style="margin-top: 24px; font-size: 13px;">Thank you for partnering with BRAND 360s.</p>
-            </div>
-          `,
-        }),
-      });
+  const sendResult = await sendEmailWithResend({
+    to: recipientEmail,
+    subject: `Official Payment Receipt ${receipt.receiptNumber} | BRAND 360s`,
+    html: emailHtml,
+  });
 
-      if (!response.ok) {
-        const errJson = await response.json();
-        return { success: false, error: errJson.message || "Resend API error." };
-      }
-      return { success: true };
-    } catch (err: any) {
-      return { success: false, error: err.message || "Failed to dispatch receipt email via Resend." };
-    }
+  if (!sendResult.success) {
+    console.error("[sendReceiptEmailAction] Resend dispatch failed:", sendResult.error);
+    return { success: false, error: sendResult.error || "Failed to dispatch receipt email via Resend." };
   }
 
   return { success: true };

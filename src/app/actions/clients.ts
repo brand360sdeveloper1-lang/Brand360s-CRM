@@ -53,7 +53,7 @@ export async function createClientAction(
     .eq("id", user.id)
     .single();
 
-  const isAdmin = currentProfile?.role === "admin";
+  const isAdmin = currentProfile?.role?.toLowerCase() === "admin";
 
   // Section 1: Company Details
   const company_name = (formData.get("company_name") as string)?.trim();
@@ -649,6 +649,48 @@ export async function fetchClientsAction() {
 
     const allocations = allocsRes.data || [];
 
+    // Fetch active client_follow_ups to populate Next Action and Next Due Date
+    const nextFollowupByClient: Record<string, { title: string; due_date: string }> = {};
+    if (allClientIds.length > 0) {
+      const { data: activeFollowups, error: followupsErr } = await supabase
+        .from("client_follow_ups")
+        .select("id, client_id, title, due_date, status, created_at")
+        .in("client_id", allClientIds)
+        .order("due_date", { ascending: true })
+        .order("created_at", { ascending: true });
+
+      if (followupsErr) {
+        console.error("[fetchClientsAction] Error fetching client_follow_ups:", {
+          code: followupsErr.code,
+          message: followupsErr.message,
+          details: followupsErr.details,
+        });
+      }
+
+      const filteredFollowups = (activeFollowups || []).filter(
+        (f: any) => !["completed", "cancelled", "deleted"].includes(String(f.status || "").trim().toLowerCase())
+      );
+
+      console.log("[CLIENT FOLLOW-UP DEBUG]", {
+        clientIdsCount: allClientIds.length,
+        rawFollowupCount: activeFollowups?.length ?? 0,
+        filteredFollowupCount: filteredFollowups.length,
+        followupError: followupsErr?.message || null,
+        matchingOnePercent: filteredFollowups.filter(
+          (f: any) => f.client_id === "7d7f92de-77f7-487f-9f4d-34fc46101f65"
+        ),
+      });
+
+      filteredFollowups.forEach((f: any) => {
+        if (f.client_id && !nextFollowupByClient[f.client_id]) {
+          nextFollowupByClient[f.client_id] = {
+            title: f.title,
+            due_date: f.due_date,
+          };
+        }
+      });
+    }
+
     // Enrich each client and their services with standardized financial calculations
     return convertedClientsOnly.map((client: any) => {
       const clientInvs = invoicesByClient[client.id] || [];
@@ -731,8 +773,12 @@ export async function fetchClientsAction() {
           }
         : client.assigned_profile;
 
+      const nextFollowup = nextFollowupByClient[client.id] || null;
+
       return {
         ...client,
+        nextActionTitle: nextFollowup?.title || null,
+        nextActionDueDate: nextFollowup?.due_date || null,
         assigned_profile: resolvedClientProfile,
         contractValue: clientFinancials.contractValue,
         contract_value: clientFinancials.contractValue,

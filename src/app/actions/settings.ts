@@ -49,7 +49,7 @@ export async function updateCrmSettingsAction(
     .eq("id", user.id)
     .single();
 
-  if (profile?.role !== "admin") {
+  if (profile?.role?.toLowerCase() !== "admin") {
     return { error: "Unauthorized: Only system administrators can update enterprise billing settings." };
   }
 
