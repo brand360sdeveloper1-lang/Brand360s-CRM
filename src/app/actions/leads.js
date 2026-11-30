@@ -125,6 +125,28 @@ export async function previewLeadsFileAction(formData) {
 
     // Check duplicate entity IDs and company names against follow_ups and clients
     const supabase = await createClient();
+    const { data: { user } } = await supabase.auth.getUser();
+
+    if (user) {
+      const { data: userProfile } = await supabase
+        .from("profiles")
+        .select("role, email")
+        .eq("id", user.id)
+        .maybeSingle();
+
+      const isCEO = userProfile?.role === "admin";
+      const isYogeethaManager =
+        userProfile?.email?.toLowerCase() === "growth.brand360s@gmail.com" ||
+        userProfile?.role === "manager";
+
+      if (!isCEO && !isYogeethaManager) {
+        return {
+          success: false,
+          error: "Access Denied: Only the CEO and Manager (Yogeetha) have permission to preview and import leads.",
+        };
+      }
+    }
+
     let existingEntityMap = new Set();
     let existingCompanyMap = new Set();
 
@@ -212,9 +234,30 @@ export async function executeLeadsImportAction(formData) {
 
   const supabase = await createClient();
 
-  // Get current user profile
+  // Get current user profile and enforce permission check:
+  // Only CEO (admin) and Yogeetha (growth.brand360s@gmail.com - manager) can import leads
   const { data: { user } } = await supabase.auth.getUser();
   const currentUserId = user ? user.id : null;
+
+  if (user) {
+    const { data: userProfile } = await supabase
+      .from("profiles")
+      .select("role, email")
+      .eq("id", user.id)
+      .maybeSingle();
+
+    const isCEO = userProfile?.role === "admin";
+    const isYogeethaManager =
+      userProfile?.email?.toLowerCase() === "growth.brand360s@gmail.com" ||
+      userProfile?.role === "manager";
+
+    if (!isCEO && !isYogeethaManager) {
+      return {
+        success: false,
+        error: "Access Denied: Only the CEO and Manager (Yogeetha) have permission to import leads.",
+      };
+    }
+  }
 
   try {
     const bytes = await file.arrayBuffer();

@@ -100,6 +100,7 @@ export default function FollowupsPage() {
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [currentUserId, setCurrentUserId] = useState<string>("");
   const [isAdmin, setIsAdmin] = useState<boolean>(false);
+  const [canImportLeads, setCanImportLeads] = useState<boolean>(false);
 
   // Tabs: all | today | upcoming | overdue | completed | leads
   const [activeTab, setActiveTab] = useState<
@@ -134,7 +135,13 @@ export default function FollowupsPage() {
     getCurrentUserProfileAction().then((p) => {
       if (p) {
         setCurrentUserId(p.id);
-        setIsAdmin(p.role === "admin");
+        const adminUser = p.role === "admin";
+        const yogeethaManager =
+          p.email?.toLowerCase() === "growth.brand360s@gmail.com" ||
+          (p.role as string) === "manager";
+
+        setIsAdmin(adminUser);
+        setCanImportLeads(adminUser || yogeethaManager);
       }
     });
   }, []);
@@ -342,14 +349,16 @@ export default function FollowupsPage() {
             <RefreshCw size={15} className={isLoading ? "animate-spin text-[#0481A2]" : ""} />
           </button>
 
-          <button
-            onClick={() => setIsImportModalOpen(true)}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-[#243E76] hover:bg-[#1B2F5B] text-white text-xs sm:text-sm font-semibold rounded-lg shadow-sm transition-colors cursor-pointer"
-            title="Bulk Excel / CSV Lead Import with Round-Robin Assignment"
-          >
-            <FileSpreadsheet size={16} />
-            <span>Import Leads (Excel/CSV)</span>
-          </button>
+          {canImportLeads && (
+            <button
+              onClick={() => setIsImportModalOpen(true)}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-[#243E76] hover:bg-[#1B2F5B] text-white text-xs sm:text-sm font-semibold rounded-lg shadow-sm transition-colors cursor-pointer"
+              title="Bulk Excel / CSV Lead Import with Round-Robin Assignment"
+            >
+              <FileSpreadsheet size={16} />
+              <span>Import Leads (Excel/CSV)</span>
+            </button>
+          )}
 
           <button
             onClick={() => {
@@ -950,7 +959,7 @@ export default function FollowupsPage() {
       )}
 
       {/* Bulk Excel / CSV Lead Import Modal */}
-      {isImportModalOpen && (
+      {isImportModalOpen && canImportLeads && (
         <LeadImportModal
           isOpen={isImportModalOpen}
           onClose={() => setIsImportModalOpen(false)}
