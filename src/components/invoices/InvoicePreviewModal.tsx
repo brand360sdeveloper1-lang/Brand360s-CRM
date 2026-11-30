@@ -397,9 +397,12 @@ export function InvoicePreviewModal({
               onClick={() => {
                 setShowEmailInput(!showEmailInput);
                 setShowWhatsAppInput(false);
+                if (!customEmail && (client?.billingEmail || client?.billing_email || client?.email)) {
+                  setCustomEmail(client.billingEmail || client.billing_email || client.email || "");
+                }
               }}
               className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 text-xs font-semibold rounded-lg shadow-2xs transition-colors cursor-pointer"
-              title="Send invoice via email"
+              title="Send invoice via Resend email"
             >
               <Mail size={13} className="text-[#0481A2]" />
               <span>Email</span>
@@ -476,9 +479,19 @@ export function InvoicePreviewModal({
               <button
                 onClick={handleSendEmail}
                 disabled={isSendingEmail}
-                className="px-3 py-1 bg-[#0481A2] text-white rounded-lg text-xs font-semibold hover:bg-[#036c88] transition-colors cursor-pointer disabled:opacity-50"
+                className="inline-flex items-center gap-1.5 px-3 py-1 bg-[#0481A2] text-white rounded-lg text-xs font-semibold hover:bg-[#036c88] transition-colors cursor-pointer disabled:opacity-50"
               >
-                {isSendingEmail ? "Dispatching..." : "Send via Server"}
+                {isSendingEmail ? (
+                  <>
+                    <Loader2 size={12} className="animate-spin" />
+                    <span>Dispatching...</span>
+                  </>
+                ) : (
+                  <>
+                    <Mail size={12} />
+                    <span>Send via Resend</span>
+                  </>
+                )}
               </button>
             </div>
           </div>
