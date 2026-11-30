@@ -144,6 +144,16 @@ export interface DashboardData {
     invoiced: number;
     received: number;
   }[];
+  thisMonthRevenue?: {
+    interval: string;
+    invoiced: number;
+    received: number;
+  }[];
+  lastMonthRevenue?: {
+    interval: string;
+    invoiced: number;
+    received: number;
+  }[];
   serviceStatuses: {
     name: string;
     count: number;
@@ -165,6 +175,14 @@ export interface DashboardData {
     assigned_profile?: { full_name?: string } | null;
     payment_status?: string;
     created_at?: string;
+  }[];
+  recentActivities?: {
+    id: string;
+    timeDisplay: string;
+    description: string;
+    badgeText?: string;
+    badgeColor?: string;
+    iconType?: "payment" | "followup" | "client";
   }[];
   alerts: {
     overdueInvoices: number;
@@ -319,6 +337,8 @@ export async function fetchDashboardDataAction(
       },
       revenueSummary: { totalInvoiced: 0, totalReceived: 0 },
       monthlyRevenue: [],
+      thisMonthRevenue: [],
+      lastMonthRevenue: [],
       serviceStatuses: [],
       totalTrackedServices: 0,
       salesPipeline: {
@@ -329,6 +349,7 @@ export async function fetchDashboardDataAction(
         totalProspects: 0,
       },
       recentClients: [],
+      recentActivities: [],
       alerts: {
         overdueInvoices: 0,
         prospectFollowupsToday: 0,
@@ -948,6 +969,63 @@ export async function fetchDashboardDataAction(
   const totalInvoicedPeriod = intervalData.reduce((sum, d) => sum + d.invoiced, 0);
   const totalReceivedPeriod = intervalData.reduce((sum, d) => sum + d.received, 0);
 
+  // Pre-calculate both this month and last month revenue intervals for instant switching in Revenue Trends
+  const thisMonthDate = new Date(dateRangeInfo.currentYear, dateRangeInfo.currentMonth, 1);
+  const tmY = thisMonthDate.getFullYear();
+  const tmM = thisMonthDate.getMonth();
+  const tmName = monthNames[tmM];
+  const tmDays = new Date(tmY, tmM + 1, 0).getDate();
+  const thisMonthIntervals = [
+    { label: `1 - 7 ${tmName}`, start: `${tmY}-${String(tmM + 1).padStart(2, "0")}-01`, end: `${tmY}-${String(tmM + 1).padStart(2, "0")}-07` },
+    { label: `8 - 14 ${tmName}`, start: `${tmY}-${String(tmM + 1).padStart(2, "0")}-08`, end: `${tmY}-${String(tmM + 1).padStart(2, "0")}-14` },
+    { label: `15 - 21 ${tmName}`, start: `${tmY}-${String(tmM + 1).padStart(2, "0")}-15`, end: `${tmY}-${String(tmM + 1).padStart(2, "0")}-21` },
+    { label: `22 - 28 ${tmName}`, start: `${tmY}-${String(tmM + 1).padStart(2, "0")}-22`, end: `${tmY}-${String(tmM + 1).padStart(2, "0")}-28` },
+    { label: `29 - ${tmDays} ${tmName}`, start: `${tmY}-${String(tmM + 1).padStart(2, "0")}-29`, end: `${tmY}-${String(tmM + 1).padStart(2, "0")}-${String(tmDays).padStart(2, "0")}` },
+  ];
+
+  const lastMonthDate = new Date(dateRangeInfo.currentYear, dateRangeInfo.currentMonth - 1, 1);
+  const lmY = lastMonthDate.getFullYear();
+  const lmM = lastMonthDate.getMonth();
+  const lmName = monthNames[lmM];
+  const lmDays = new Date(lmY, lmM + 1, 0).getDate();
+  const lastMonthIntervals = [
+    { label: `1 - 7 ${lmName}`, start: `${lmY}-${String(lmM + 1).padStart(2, "0")}-01`, end: `${lmY}-${String(lmM + 1).padStart(2, "0")}-07` },
+    { label: `8 - 14 ${lmName}`, start: `${lmY}-${String(lmM + 1).padStart(2, "0")}-08`, end: `${lmY}-${String(lmM + 1).padStart(2, "0")}-14` },
+    { label: `15 - 21 ${lmName}`, start: `${lmY}-${String(lmM + 1).padStart(2, "0")}-15`, end: `${lmY}-${String(lmM + 1).padStart(2, "0")}-21` },
+    { label: `22 - 28 ${lmName}`, start: `${lmY}-${String(lmM + 1).padStart(2, "0")}-22`, end: `${lmY}-${String(lmM + 1).padStart(2, "0")}-28` },
+    { label: `29 - ${lmDays} ${lmName}`, start: `${lmY}-${String(lmM + 1).padStart(2, "0")}-29`, end: `${lmY}-${String(lmM + 1).padStart(2, "0")}-${String(lmDays).padStart(2, "0")}` },
+  ];
+
+  const computeIntervalList = (invls: { label: string; start: string; end: string }[]) => {
+    return invls.map((invl) => {
+      const invAmt = visibleInvoices.reduce((sum: number, inv: any) => {
+        if (!inv.issue_date) return sum;
+        if (inv.issue_date >= invl.start && inv.issue_date <= invl.end) {
+          return sum + (Number(inv.total_amount) || 0);
+        }
+        return sum;
+      }, 0);
+
+      const pmtAmt = visiblePayments.reduce((sum: number, pmt: any) => {
+        const pDate = pmt.payment_date || pmt.created_at?.split("T")[0];
+        if (!pDate) return sum;
+        if (pDate >= invl.start && pDate <= invl.end) {
+          return sum + (Number(pmt.amount) || 0);
+        }
+        return sum;
+      }, 0);
+
+      return {
+        interval: invl.label,
+        invoiced: Math.round(invAmt),
+        received: Math.round(pmtAmt),
+      };
+    });
+  };
+
+  const thisMonthRevenueData = computeIntervalList(thisMonthIntervals);
+  const lastMonthRevenueData = computeIntervalList(lastMonthIntervals);
+
   // -------------------------------------------------------------
   // 6. RECENT CLIENTS (5 latest)
   // -------------------------------------------------------------
@@ -991,6 +1069,77 @@ export async function fetchDashboardDataAction(
     const diffDays = Math.ceil((targetDate.getTime() - today.getTime()) / (1000 * 60 * 60 * 24));
     return diffDays <= 30; // Due soon (within 30 days) or overdue matching Renewals page
   }).length;
+
+  // 8. RECENT ACTIVITY TIMELINE (Real CRM updates)
+  const recentActivities: {
+    id: string;
+    timestamp: string;
+    timeDisplay: string;
+    description: string;
+    badgeText?: string;
+    badgeColor?: string;
+    iconType?: "payment" | "followup" | "client";
+  }[] = [];
+
+  visiblePayments.slice(0, 3).forEach((p: any) => {
+    const client = rawAllClients.find((c: any) => c.id === p.client_id);
+    const cName = client?.company_name || "Client";
+    const pDate = new Date(p.payment_date || p.created_at);
+    const isToday = pDate.toISOString().split("T")[0] === todayStr;
+    const timeFormatted = isToday
+      ? "Today, " + pDate.toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit", hour12: true })
+      : pDate.toLocaleDateString("en-IN", { day: "numeric", month: "short" });
+
+    recentActivities.push({
+      id: `act-p-${p.id}`,
+      timestamp: p.payment_date || p.created_at,
+      timeDisplay: timeFormatted,
+      description: `Payment received – ₹${(Number(p.amount) || 0).toLocaleString("en-IN")} from ${cName}`,
+      badgeText: "Verified",
+      badgeColor: "bg-emerald-50 text-emerald-700 border border-emerald-200",
+      iconType: "payment",
+    });
+  });
+
+  rawClientFollowups.slice(0, 2).forEach((f: any) => {
+    const client = rawAllClients.find((c: any) => c.id === f.client_id);
+    const cName = client?.company_name || f.company_name || "Client";
+    const fDate = new Date(f.created_at || f.due_date);
+    const isToday = fDate.toISOString().split("T")[0] === todayStr;
+    const timeFormatted = isToday
+      ? "Today, " + fDate.toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit", hour12: true })
+      : fDate.toLocaleDateString("en-IN", { day: "numeric", month: "short" });
+
+    recentActivities.push({
+      id: `act-f-${f.id}`,
+      timestamp: f.created_at || f.due_date,
+      timeDisplay: timeFormatted,
+      description: `Client follow-up scheduled – ${cName}`,
+      badgeText: "Scheduled",
+      badgeColor: "bg-sky-50 text-[#0481A2] border border-sky-200",
+      iconType: "followup",
+    });
+  });
+
+  rawAllClients.slice(0, 1).forEach((c: any) => {
+    const cDate = new Date(c.created_at);
+    const isToday = cDate.toISOString().split("T")[0] === todayStr;
+    const timeFormatted = isToday
+      ? "Today, " + cDate.toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit", hour12: true })
+      : cDate.toLocaleDateString("en-IN", { day: "numeric", month: "short" });
+
+    recentActivities.push({
+      id: `act-c-${c.id}`,
+      timestamp: c.created_at,
+      timeDisplay: timeFormatted,
+      description: `New client enquiry received – ${c.company_name}`,
+      badgeText: "New",
+      badgeColor: "bg-cyan-50 text-cyan-700 border border-cyan-200",
+      iconType: "client",
+    });
+  });
+
+  recentActivities.sort((a, b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime());
 
   return {
     period,
@@ -1094,6 +1243,8 @@ export async function fetchDashboardDataAction(
       totalReceived: totalReceivedPeriod,
     },
     monthlyRevenue: intervalData,
+    thisMonthRevenue: thisMonthRevenueData,
+    lastMonthRevenue: lastMonthRevenueData,
     serviceStatuses,
     totalTrackedServices,
     salesPipeline: {
@@ -1104,6 +1255,7 @@ export async function fetchDashboardDataAction(
       totalProspects: pipelineTotalCount,
     },
     recentClients,
+    recentActivities: recentActivities.slice(0, 8),
     alerts: {
       overdueInvoices: overdueInvoicesCount,
       prospectFollowupsToday: pipelineToday,
