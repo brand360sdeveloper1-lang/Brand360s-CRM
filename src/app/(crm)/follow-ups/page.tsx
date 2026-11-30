@@ -52,9 +52,9 @@ export default function FollowupsPage() {
   const [currentUserId, setCurrentUserId] = useState<string>("");
   const [isAdmin, setIsAdmin] = useState<boolean>(false);
 
-  // Tabs: all | my | today | upcoming | overdue | completed | leads
+  // Tabs: all | today | upcoming | overdue | completed | leads
   const [activeTab, setActiveTab] = useState<
-    "all" | "my" | "today" | "upcoming" | "overdue" | "completed" | "leads"
+    "all" | "today" | "upcoming" | "overdue" | "completed" | "leads"
   >("all");
 
   const [searchQuery, setSearchQuery] = useState("");
@@ -200,7 +200,6 @@ export default function FollowupsPage() {
   }, [unconvertedLeads, todayStr]);
 
   const totalCount = activeFollowups.length;
-  const myCount = activeFollowups.filter((f) => f.assignedToId === currentUserId).length;
   const pendingCount = activeFollowups.filter((f) => f.status === "Pending" || f.status === "In Progress").length;
   const todayCount = activeFollowups.filter(
     (f) => f.dueDate === todayStr && f.status !== "Completed" && f.status !== "Cancelled"
@@ -218,7 +217,6 @@ export default function FollowupsPage() {
   const filteredFollowups = useMemo(() => {
     return activeFollowups.filter((f) => {
       // Tab filter
-      if (activeTab === "my" && f.assignedToId !== currentUserId) return false;
       if (activeTab === "today" && (f.dueDate !== todayStr || f.status === "Completed" || f.status === "Cancelled")) return false;
       if (activeTab === "upcoming" && (f.dueDate <= todayStr || f.status === "Completed" || f.status === "Cancelled")) return false;
       if (activeTab === "overdue" && !f.isOverdue) return false;
@@ -336,16 +334,6 @@ export default function FollowupsPage() {
           }`}
         >
           All Follow-ups ({totalCount})
-        </button>
-        <button
-          onClick={() => setActiveTab("my")}
-          className={`py-2.5 px-3.5 rounded-t-lg transition-colors cursor-pointer ${
-            activeTab === "my"
-              ? "bg-[#243E76] text-white shadow-2xs"
-              : "hover:bg-slate-100 text-slate-600"
-          }`}
-        >
-          My Follow-ups ({myCount})
         </button>
         <button
           onClick={() => setActiveTab("today")}
