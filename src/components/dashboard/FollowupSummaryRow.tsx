@@ -97,15 +97,6 @@ export function FollowupSummaryRow({
       borderColor: "border-indigo-200/80 hover:border-indigo-400",
     },
     {
-      label: "Future Client Follow-ups",
-      value: clientsData.future,
-      sublabel: "Scheduled for later dates",
-      icon: TrendingUp,
-      iconColor: "text-teal-600",
-      iconBg: "bg-teal-50",
-      borderColor: "border-teal-200/80 hover:border-teal-400",
-    },
-    {
       label: "Overdue Client Follow-ups",
       value: clientsData.overdue,
       sublabel: clientsData.overdue > 0 ? "Action required immediately" : "All client follow-ups on track",
@@ -145,15 +136,6 @@ export function FollowupSummaryRow({
       iconColor: "text-purple-600",
       iconBg: "bg-purple-50",
       borderColor: "border-purple-200/80 hover:border-purple-400",
-    },
-    {
-      label: "Future Follow-ups",
-      value: pipelineData.future,
-      sublabel: "Scheduled for later dates",
-      icon: TrendingUp,
-      iconColor: "text-emerald-600",
-      iconBg: "bg-emerald-50",
-      borderColor: "border-emerald-200/80 hover:border-emerald-400",
     },
     {
       label: "Overdue Follow-ups",
@@ -258,7 +240,7 @@ export function FollowupSummaryRow({
             </Link>
           </div>
 
-          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
+          <div className="grid grid-cols-2 sm:grid-cols-2 lg:grid-cols-4 gap-3">
             {clientCards.map((c, i) => {
               const Icon = c.icon;
               return (
@@ -320,7 +302,7 @@ export function FollowupSummaryRow({
             </Link>
           </div>
 
-          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
+          <div className="grid grid-cols-2 sm:grid-cols-2 lg:grid-cols-4 gap-3">
             {pipelineCards.map((c, i) => {
               const Icon = c.icon;
               return (

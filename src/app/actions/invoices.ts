@@ -4,6 +4,8 @@ import { createClient } from "@/lib/supabase/server";
 import { isSupabaseConfigured } from "@/lib/supabase/config";
 import { revalidatePath } from "next/cache";
 import { generateInvoiceNumberAction as generateNextInvoiceNumber } from "@/lib/invoices/invoice-number";
+import { sendEmailWithResend, buildInvoiceEmailHtml } from "@/lib/email/resend";
+import { fetchCrmSettingsAction } from "@/app/actions/settings";
 
 export interface InvoiceActionState {
   error?: string | null;
@@ -674,11 +676,14 @@ export async function sendInvoiceEmailAction(
       id,
       invoice_number,
       total_amount,
+      amount_paid,
+      balance_due,
       due_date,
       issue_date,
       client:clients!client_id (
         company_name,
         email,
+        billing_email,
         contact_person
       )
     `)
@@ -686,62 +691,53 @@ export async function sendInvoiceEmailAction(
     .single();
 
   const client = Array.isArray(invoice?.client) ? invoice.client[0] : invoice?.client;
-  const recipientEmail = customRecipient || client?.email;
+  const recipientEmail = customRecipient?.trim() || client?.billing_email?.trim() || client?.email?.trim();
 
-  if (error || !invoice || !recipientEmail) {
-    return { error: "Client does not have a registered billing email address." };
+  if (error || !invoice) {
+    return { error: "Invoice not found or database query failed." };
   }
 
-  const resendApiKey = process.env.RESEND_API_KEY;
-
-  if (resendApiKey && !resendApiKey.includes("your_resend_api_key")) {
-    try {
-      const response = await fetch("https://api.resend.com/emails", {
-        method: "POST",
-        headers: {
-          Authorization: `Bearer ${resendApiKey}`,
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({
-          from: "BRAND 360s Invoicing <invoices@brand360s.co>",
-          to: [recipientEmail],
-          subject: `Invoice ${invoice.invoice_number} | BRAND 360s`,
-          html: `
-            <div style="font-family: sans-serif; color: #1e293b; max-width: 600px; margin: auto; padding: 24px; border: 1px solid #e2e8f0; border-radius: 12px; background: #ffffff;">
-              <h2 style="color: #243e76; margin-top: 0;">BRAND 360s</h2>
-              <p>Dear <strong>${client?.contact_person || "Valued Client"}</strong>,</p>
-              <p>Please find attached your tax invoice <strong>${invoice.invoice_number}</strong> for <strong>${client?.company_name}</strong>.</p>
-              <table style="width: 100%; border-collapse: collapse; margin: 20px 0; border: 1px solid #f1f5f9;">
-                <tr style="background: #f8fafc;">
-                  <td style="padding: 12px; font-weight: bold; border-bottom: 1px solid #e2e8f0;">Invoice Number:</td>
-                  <td style="padding: 12px; text-align: right; border-bottom: 1px solid #e2e8f0; font-family: monospace;">${invoice.invoice_number}</td>
-                </tr>
-                <tr>
-                  <td style="padding: 12px; font-weight: bold; border-bottom: 1px solid #e2e8f0;">Total Amount Due:</td>
-                  <td style="padding: 12px; text-align: right; font-weight: bold; color: #0481A2; border-bottom: 1px solid #e2e8f0;">₹${Number(invoice.total_amount).toLocaleString("en-IN")}</td>
-                </tr>
-                <tr style="background: #f8fafc;">
-                  <td style="padding: 12px; border-bottom: 1px solid #e2e8f0;">Payment Due Date:</td>
-                  <td style="padding: 12px; text-align: right; border-bottom: 1px solid #e2e8f0;">${invoice.due_date}</td>
-                </tr>
-              </table>
-              <p style="font-size: 13px; color: #64748b;">Kindly remit payment using your allocated NEFT / RTGS or UPI channels quoting your invoice number.</p>
-              <p style="margin-top: 24px; font-size: 13px;">Thank you for partnering with BRAND 360s.</p>
-            </div>
-          `,
-        }),
-      });
-
-      if (!response.ok) {
-        const errJson = await response.json();
-        return { error: errJson.message || "Resend API error." };
-      }
-    } catch (err: any) {
-      return { error: err.message || "Failed to dispatch email via Resend." };
-    }
+  if (!recipientEmail) {
+    return { error: "Client does not have a registered billing email address. Please specify a recipient email." };
   }
 
-  // Update invoice delivery status
+  // Fetch CRM bank settings for email body
+  const settings = await fetchCrmSettingsAction();
+
+  const totalAmount = Number(invoice.total_amount) || 0;
+  const amountPaid = Number(invoice.amount_paid) || 0;
+  const balanceDue = Number(invoice.balance_due) ?? Math.max(0, totalAmount - amountPaid);
+
+  const emailHtml = buildInvoiceEmailHtml({
+    invoiceNumber: invoice.invoice_number,
+    clientName: client?.company_name || "Valued Client",
+    contactPerson: client?.contact_person,
+    issueDate: invoice.issue_date,
+    dueDate: invoice.due_date,
+    totalAmount,
+    amountPaid,
+    balanceDue,
+    bankDetails: {
+      bankName: settings?.bank_name,
+      accountNumber: settings?.account_number,
+      ifsc: settings?.ifsc,
+      accountHolder: settings?.account_holder_name,
+      upiId: settings?.upi_id,
+    },
+  });
+
+  const sendResult = await sendEmailWithResend({
+    to: recipientEmail,
+    subject: `Tax Invoice ${invoice.invoice_number} | BRAND 360s`,
+    html: emailHtml,
+  });
+
+  if (!sendResult.success) {
+    console.error("[sendInvoiceEmailAction] Resend dispatch failed:", sendResult.error);
+    return { error: sendResult.error || "Failed to dispatch email via Resend." };
+  }
+
+  // Update invoice delivery status in Supabase
   await supabase
     .from("invoices")
     .update({

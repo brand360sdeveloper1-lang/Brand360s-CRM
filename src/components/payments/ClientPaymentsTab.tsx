@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState, useCallback, useRef } from "react";
-import { Plus, CreditCard, Calendar, CheckCircle2, Clock, AlertCircle, Edit2, Trash2, RefreshCw, FileText, Eye, Mail, Receipt, Ban, FileSignature, MessageSquare } from "lucide-react";
+import { Plus, CreditCard, Calendar, CheckCircle2, Clock, AlertCircle, Edit2, Trash2, RefreshCw, FileText, Eye, Mail, Receipt, Ban, FileSignature, MessageSquare, Loader2 } from "lucide-react";
 import { fetchClientFinancialsAction, deleteInstallmentAction } from "@/app/actions/payments";
 import { fetchInvoicesAction, sendInvoiceEmailAction, cancelInvoiceAction, voidInvoiceAction } from "@/app/actions/invoices";
 import { fetchContractAmendmentsAction, ContractAmendmentRecord } from "@/app/actions/contract-amendments";
@@ -113,18 +113,30 @@ export function ClientPaymentsTab({
     setIsPaymentModalOpen(true);
   };
 
-  const handleSendInvoiceEmail = async (invoiceId: string) => {
+  const handleSendInvoiceEmail = async (invoiceId: string, invoiceObj?: any) => {
+    let emailToSend: string | undefined = undefined;
+    const inv = invoiceObj || clientInvoices.find((i: any) => i.id === invoiceId);
+
+    const existingEmail = inv?.client?.email || inv?.email;
+    if (!existingEmail || !existingEmail.trim()) {
+      const prompted = prompt(
+        `Client has no registered email on file for ${inv?.companyName || "this invoice"}.\nPlease enter recipient email address:`
+      );
+      if (!prompted || !prompted.trim()) return;
+      emailToSend = prompted.trim();
+    }
+
     setSendingInvoiceId(invoiceId);
     try {
-      const res = await sendInvoiceEmailAction(invoiceId);
+      const res = await sendInvoiceEmailAction(invoiceId, emailToSend);
       if (res.success) {
-        success("Invoice sent", "Invoice dispatched to client email via Resend.");
+        success("Invoice sent via Resend", `Dispatched to ${emailToSend || existingEmail || "client"}.`);
         loadData();
       } else {
         toastError("Email dispatch failed", res.error || "Unable to send invoice email.");
       }
     } catch {
-      toastError("Email dispatch failed", "Server connection error.");
+      toastError("Email dispatch failed", "Server connection error while connecting to Resend.");
     } finally {
       setSendingInvoiceId(null);
     }
@@ -528,12 +540,16 @@ export function ClientPaymentsTab({
                                 <Eye size={13} />
                               </button>
                               <button
-                                onClick={() => handleSendInvoiceEmail(inv.id)}
+                                onClick={() => handleSendInvoiceEmail(inv.id, inv)}
                                 disabled={sendingInvoiceId === inv.id}
-                                className="p-1 text-slate-400 hover:text-[#0481A2] hover:bg-slate-100 rounded transition-colors cursor-pointer"
-                                title={inv.emailSentAt ? `Sent to ${inv.emailSentTo}` : "Email Invoice"}
+                                className="p-1 text-slate-400 hover:text-[#0481A2] hover:bg-slate-100 rounded transition-colors cursor-pointer disabled:opacity-50"
+                                title={inv.emailSentAt ? `Sent to ${inv.emailSentTo} via Resend (Click to resend)` : "Send Tax Invoice via Resend"}
                               >
-                                <Mail size={13} className={sendingInvoiceId === inv.id ? "animate-pulse text-[#0481A2]" : inv.emailSentAt ? "text-emerald-600" : ""} />
+                                {sendingInvoiceId === inv.id ? (
+                                  <Loader2 size={13} className="animate-spin text-[#0481A2]" />
+                                ) : (
+                                  <Mail size={13} className={inv.emailSentAt ? "text-emerald-600" : ""} />
+                                )}
                               </button>
                               <button
                                 onClick={() => handleOpenInvoiceWhatsApp(inv)}

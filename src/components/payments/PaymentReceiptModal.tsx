@@ -268,11 +268,15 @@ export function PaymentReceiptModal({
 
                 <button
                   onClick={() => {
-                    setShowEmailInput(!showEmailInput);
+                    const next = !showEmailInput;
+                    setShowEmailInput(next);
                     if (showWhatsAppInput) setShowWhatsAppInput(false);
+                    if (next && !customEmail && receipt?.client?.email) {
+                      setCustomEmail(receipt.client.email);
+                    }
                   }}
                   className="px-2.5 py-1.5 rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-100 text-xs font-semibold flex items-center gap-1 transition-all cursor-pointer"
-                  title="Email receipt to client"
+                  title="Send payment receipt via Resend email"
                 >
                   <Mail size={13} />
                   <span className="hidden sm:inline">Email</span>
@@ -346,7 +350,7 @@ export function PaymentReceiptModal({
               className="px-3 py-1 text-xs font-bold rounded-lg bg-[#077EA1] hover:bg-[#05607C] text-white flex items-center gap-1 cursor-pointer disabled:opacity-50"
             >
               {isSendingEmail ? <Loader2 size={12} className="animate-spin" /> : <Mail size={12} />}
-              <span>Send via Server</span>
+              <span>{isSendingEmail ? "Dispatching..." : "Send via Resend"}</span>
             </button>
             <button
               onClick={handleOpenMailApp}

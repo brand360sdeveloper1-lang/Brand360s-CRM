@@ -377,25 +377,25 @@ export function ReportsContentTabs({
             <div className="bg-white border border-[#E2E8F0] rounded-2xl p-4 shadow-2xs">
               <span className="text-[11px] font-semibold text-slate-500 block">Total Client Accounts</span>
               <span className="text-xl font-black text-slate-900 block mt-0.5">
-                {clientList.length > 0 ? clientList.length : 6}
+                {clientList.length}
               </span>
             </div>
             <div className="bg-white border border-[#E2E8F0] rounded-2xl p-4 shadow-2xs">
               <span className="text-[11px] font-semibold text-emerald-700 block">Active Accounts</span>
               <span className="text-xl font-black text-emerald-900 block mt-0.5">
-                {clientList.filter((c) => c.status === "Active").length || 6}
+                {clientList.filter((c) => c.status === "Active").length}
               </span>
             </div>
             <div className="bg-white border border-[#E2E8F0] rounded-2xl p-4 shadow-2xs">
               <span className="text-[11px] font-semibold text-blue-700 block">Services Assigned</span>
               <span className="text-xl font-black text-blue-900 block mt-0.5">
-                {clientList.reduce((sum, c) => sum + c.servicesCount, 0) || 10}
+                {clientList.reduce((sum, c) => sum + c.servicesCount, 0)}
               </span>
             </div>
             <div className="bg-white border border-[#E2E8F0] rounded-2xl p-4 shadow-2xs">
               <span className="text-[11px] font-semibold text-amber-700 block">Dues Pending</span>
               <span className="text-xl font-black text-amber-900 block mt-0.5">
-                {clientList.filter((c) => c.balanceDue > 0).length || 4}
+                {clientList.filter((c) => c.balanceDue > 0).length}
               </span>
             </div>
           </div>
@@ -632,7 +632,7 @@ export function ReportsContentTabs({
                           {formatINR(sp.pendingReceivables)}
                         </td>
                         <td className="py-3 px-3 text-center text-slate-600 font-medium">
-                          {sp.followupsCount} tasks
+                          {sp.followupsCount} {sp.followupsCount === 1 ? "task" : "tasks"}
                         </td>
                         <td className="py-3 px-4 text-right">
                           <span
@@ -819,11 +819,11 @@ export function ReportsContentTabs({
                 <div key={item.type} className="space-y-1.5">
                   <div className="flex items-center justify-between text-xs font-semibold text-slate-700">
                     <div className="flex items-center gap-2">
-                      {item.type === "Phone Call" && <PhoneCall size={14} className="text-sky-600" />}
+                      {(item.type === "Phone Call" || item.type === "Call") && <PhoneCall size={14} className="text-sky-600" />}
                       {item.type === "Email" && <Mail size={14} className="text-purple-600" />}
-                      {item.type === "Meeting" && <Calendar size={14} className="text-emerald-600" />}
+                      {(item.type === "Meeting" || item.type === "Client Consultation") && <Calendar size={14} className="text-emerald-600" />}
                       {item.type === "WhatsApp" && <MessageSquare size={14} className="text-emerald-500" />}
-                      <span>{item.type}</span>
+                      <span>{item.type === "Call" ? "Phone Call" : item.type}</span>
                     </div>
                     <div className="flex items-center gap-2">
                       <span className="text-slate-900 font-bold">{item.count} tasks</span>
@@ -833,7 +833,7 @@ export function ReportsContentTabs({
                   <div className="w-full bg-slate-100 rounded-full h-2.5 overflow-hidden">
                     <div
                       className="bg-[#0481A2] h-full rounded-full transition-all duration-300"
-                      style={{ width: `${item.pct}%` }}
+                      style={{ width: `${Math.max(item.count > 0 ? 1 : 0, item.pct)}%` }}
                     />
                   </div>
                 </div>

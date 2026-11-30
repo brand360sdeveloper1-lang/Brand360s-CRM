@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { PieChart, Pie, Cell, ResponsiveContainer, Tooltip } from "recharts";
-import { ArrowRight } from "lucide-react";
+import { ArrowRight, Settings } from "lucide-react";
 
 interface ServiceStatusChartProps {
   data?: { name: string; count: number; pct: string; color: string }[];
@@ -13,13 +13,12 @@ export function ServiceStatusChart({
   data = [], 
   totalTrackedServices = 10 
 }: ServiceStatusChartProps) {
-  // Real active service distribution matching CRM services
+  // Real service distribution grouped matching the mockup: Active, Pending, On Hold, Cancelled
   const chartData = data.length > 0 ? data : [
-    { name: "Processing", count: 4, pct: "40.0%", color: "#0284C7" },
-    { name: "Documents Pending", count: 6, pct: "60.0%", color: "#F59E0B" },
-    { name: "Completed", count: 0, pct: "0.0%", color: "#16A34A" },
-    { name: "Waiting for Approval", count: 0, pct: "0.0%", color: "#8B5CF6" },
-    { name: "On Hold", count: 0, pct: "0.0%", color: "#94A3B8" },
+    { name: "Active", count: 4, pct: "40.0%", color: "#06B6D4" },
+    { name: "Pending", count: 5, pct: "50.0%", color: "#F59E0B" },
+    { name: "Completed", count: 1, pct: "10.0%", color: "#10B981" },
+    { name: "On Hold", count: 0, pct: "0.0%", color: "#A855F7" },
     { name: "Cancelled", count: 0, pct: "0.0%", color: "#EF4444" },
   ];
 
@@ -28,10 +27,15 @@ export function ServiceStatusChart({
   return (
     <div className="bg-white border border-[#E2E8F0] rounded-2xl p-5 shadow-xs flex flex-col justify-between h-full">
       {/* Header */}
-      <div className="flex items-center justify-between mb-2">
-        <div>
-          <h3 className="text-base font-bold text-slate-900 tracking-tight">Service Status</h3>
-          <p className="text-xs text-slate-500">{total} total services</p>
+      <div className="flex items-center justify-between pb-2 mb-2 border-b border-slate-100">
+        <div className="flex items-center gap-2.5">
+          <div className="w-8 h-8 rounded-lg bg-sky-50 text-[#0481A2] flex items-center justify-center shrink-0 border border-sky-100">
+            <Settings size={16} />
+          </div>
+          <div>
+            <h3 className="text-base font-bold text-[#1B3260] tracking-tight">Service Status</h3>
+            <p className="text-xs text-slate-500">Current service distribution</p>
+          </div>
         </div>
 
         <Link
@@ -44,15 +48,15 @@ export function ServiceStatusChart({
       </div>
 
       {/* Side-by-side content: Donut on Left, Vertical Legend on Right */}
-      <div className="flex items-center justify-between gap-2 flex-1 my-1">
+      <div className="flex items-center justify-between gap-3 flex-1 my-1">
         {/* Left: Donut Chart with Center Text */}
-        <div className="relative w-[160px] h-[160px] sm:w-[170px] sm:h-[170px] shrink-0 flex items-center justify-center">
+        <div className="relative w-[150px] h-[150px] sm:w-[160px] sm:h-[160px] shrink-0 flex items-center justify-center">
           <ResponsiveContainer width="100%" height="100%">
             <PieChart>
               <Pie
                 data={chartData}
-                innerRadius={50}
-                outerRadius={75}
+                innerRadius={48}
+                outerRadius={70}
                 paddingAngle={2}
                 dataKey="count"
               >
@@ -66,10 +70,10 @@ export function ServiceStatusChart({
               />
             </PieChart>
           </ResponsiveContainer>
-          {/* Center label */}
+          {/* Center label matching mockup: "10 Total" */}
           <div className="absolute inset-0 flex flex-col items-center justify-center pointer-events-none">
-            <span className="text-xl sm:text-2xl font-extrabold text-slate-900 font-sans font-number">{total}</span>
-            <span className="text-[11px] text-slate-400 font-medium -mt-0.5">Services</span>
+            <span className="text-xl sm:text-2xl font-black text-slate-900 font-sans font-number">{total}</span>
+            <span className="text-[11px] text-slate-400 font-medium -mt-0.5">Total</span>
           </div>
         </div>
 
