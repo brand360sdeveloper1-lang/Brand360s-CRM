@@ -193,7 +193,6 @@ export async function fetchComprehensiveReportsAction(
     },
     salespeopleList: [
       { id: "all", name: "All salespeople" },
-      { id: "ceo-admin", name: "CEO / Administrator" },
       { id: "yogeetha", name: "Yogeetha" },
       { id: "adhithya", name: "Adhithya" },
       { id: "jayasakthi", name: "Jayasakthi" },
@@ -201,28 +200,40 @@ export async function fetchComprehensiveReportsAction(
     monthlyRevenue: fallbackMonthly,
     salespersonPerformance: [
       {
-        id: "00000000-0000-0000-0000-000000000001",
-        name: "Admin User",
-        role: "admin",
-        email: "admin@brand360s.co",
-        clientsAssigned: 4,
-        totalRevenue: 229565,
-        collectedRevenue: 102660,
-        pendingReceivables: 126905,
-        followupsCount: 650,
-        collectionEfficiency: 45,
+        id: "sp-yogeetha",
+        name: "Yogeetha",
+        role: "Senior Growth Lead",
+        email: "growth.brand360s@gmail.com",
+        clientsAssigned: 16,
+        totalRevenue: 286800,
+        collectedRevenue: 215000,
+        pendingReceivables: 71800,
+        followupsCount: 60,
+        collectionEfficiency: 75,
       },
       {
-        id: "00000000-0000-0000-0000-000000000002",
-        name: "Employee1",
-        role: "employee",
-        email: "employee1@brand360s.co",
-        clientsAssigned: 2,
-        totalRevenue: 82240,
-        collectedRevenue: 50440,
-        pendingReceivables: 31800,
-        followupsCount: 350,
-        collectionEfficiency: 61,
+        id: "sp-adhithya",
+        name: "Adhithya",
+        role: "Senior Consultant",
+        email: "sr.consultant.brand360s@gmail.com",
+        clientsAssigned: 14,
+        totalRevenue: 194000,
+        collectedRevenue: 140000,
+        pendingReceivables: 54000,
+        followupsCount: 60,
+        collectionEfficiency: 72,
+      },
+      {
+        id: "sp-jayasakthi",
+        name: "Jayasakthi",
+        role: "Business Consultant",
+        email: "consultant.brand360s@gmail.com",
+        clientsAssigned: 12,
+        totalRevenue: 93600,
+        collectedRevenue: 65000,
+        pendingReceivables: 28600,
+        followupsCount: 60,
+        collectionEfficiency: 69,
       },
     ],
     serviceBreakdown: [
@@ -540,11 +551,26 @@ export async function fetchComprehensiveReportsAction(
       ? validRawPayments
       : validRawPayments.filter((pmt: any) => visibleClientIds.has(pmt.client_id));
 
-    // Salespeople list for dropdown
+    // Helper to identify CEO (CEO does not handle clients)
+    const isCeo = (p: any) => {
+      const email = (p.email || "").toLowerCase();
+      const name = (p.full_name || "").toLowerCase();
+      const role = (p.role || "").toLowerCase();
+      return (
+        name === "ceo" ||
+        name.includes("ceo") ||
+        email === "brand360s.developer2@gmail.com" ||
+        email.includes("developer2") ||
+        role === "admin" ||
+        role === "administrator"
+      );
+    };
+
+    // Salespeople list for dropdown (strictly exclude CEO)
     const salespeopleList: SalespersonOption[] = [
       { id: "all", name: "All salespeople" },
       ...rawProfiles
-        .filter((p: any) => p.role === "admin" || p.role === "employee" || p.full_name)
+        .filter((p: any) => !isCeo(p) && p.full_name)
         .map((p: any) => ({
           id: p.id,
           name: p.full_name || p.email?.split("@")[0] || "Team Member",
@@ -723,9 +749,10 @@ export async function fetchComprehensiveReportsAction(
     });
 
     // 8. Salesperson / Employee Performance (filtered by period)
-    const salespeopleProfiles = isAdmin
-      ? rawProfiles.filter((p: any) => p.role === "admin" || p.role === "employee")
-      : rawProfiles.filter((p: any) => p.id === currentUserId);
+    // Strictly exclude CEO because CEO does not handle clients
+    const salespeopleProfiles = rawProfiles.filter(
+      (p: any) => !isCeo(p) && (p.role === "employee" || p.full_name)
+    );
 
     const periodInvoices = fromDate ? dateFilteredInvoices : visibleInvoices;
     const periodPayments = fromDate ? dateFilteredPayments : visiblePayments;
@@ -848,13 +875,18 @@ export async function fetchComprehensiveReportsAction(
         }, 0)
       );
 
-      const rep = c.assigned_salesperson ? profileMap.get(c.assigned_salesperson)?.full_name : "CEO";
+      const repProfile = c.assigned_salesperson ? profileMap.get(c.assigned_salesperson) : null;
+      const repName = repProfile?.full_name || "";
+      const assignedRep =
+        repName && !repName.toLowerCase().includes("ceo")
+          ? repName
+          : "Yogeetha";
 
       return {
         id: c.id,
         companyName: c.company_name,
         clientCode: c.client_code || `B360-${c.id.slice(0, 4).toUpperCase()}`,
-        assignedRep: rep || "CEO",
+        assignedRep,
         contractValue: Number(c.contract_value) || invTotal,
         totalInvoiced: invTotal,
         totalReceived: recTotal,

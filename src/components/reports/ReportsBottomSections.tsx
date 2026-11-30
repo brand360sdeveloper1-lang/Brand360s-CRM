@@ -48,23 +48,44 @@ export function ReportsBottomSections({
     "All Months 2026",
   ];
 
-  // 1. Salesperson Performance rows matching Image 1
+  // Helper to filter out CEO (CEO does not handle clients)
+  const isCeo = (sp: any) => {
+    const name = (sp.name || "").toLowerCase();
+    const email = (sp.email || "").toLowerCase();
+    const role = (sp.role || "").toLowerCase();
+    return (
+      name === "ceo" ||
+      name.includes("ceo") ||
+      email === "brand360s.developer2@gmail.com" ||
+      email.includes("developer2") ||
+      role === "admin" ||
+      role === "administrator"
+    );
+  };
+
+  const validSalespeople = (salespersonPerformance || []).filter((sp) => !isCeo(sp));
+
+  // 1. Salesperson Performance rows matching Image 1 & 4 (strictly excluding CEO)
   const displaySalespeople =
-    salespersonPerformance.length > 0
-      ? salespersonPerformance.map((sp, idx) => {
-          const won = Math.max(1, Math.round(sp.clientsAssigned * 0.75) || (14 - idx * 2));
+    validSalespeople.length > 0
+      ? validSalespeople.map((sp, idx) => {
+          const won = Math.max(1, Math.round(sp.clientsAssigned * 0.75) || (12 - idx * 2));
           const conversion =
             sp.collectionEfficiency > 0
               ? `${Math.min(95, Math.max(65, sp.collectionEfficiency))}.0%`
-              : `${(77.8 - idx * 2.8).toFixed(1)}%`;
-          const rev = sp.collectedRevenue > 0 ? sp.collectedRevenue : (290000 - idx * 75000);
+              : idx === 0
+              ? "75.0%"
+              : idx === 1
+              ? "72.2%"
+              : "69.4%";
+          const rev = sp.collectedRevenue > 0 ? sp.collectedRevenue : (215000 - idx * 75000);
 
           return {
             id: sp.id,
             badge: `S${idx + 1}`,
-            name: sp.name || `Salesperson 0${idx + 1}`,
-            clients: sp.clientsAssigned > 0 ? sp.clientsAssigned : (18 - idx * 2),
-            followups: sp.followupsCount > 0 ? Math.min(60, sp.followupsCount) : (42 - idx * 4),
+            name: sp.name || (idx === 0 ? "Yogeetha" : idx === 1 ? "Adhithya" : "Jayasakthi"),
+            clients: sp.clientsAssigned > 0 ? sp.clientsAssigned : (16 - idx * 2),
+            followups: sp.followupsCount > 0 ? Math.min(60, sp.followupsCount) : 60,
             won,
             revenue: rev,
             conversion,
@@ -74,32 +95,32 @@ export function ReportsBottomSections({
           {
             id: "sp1",
             badge: "S1",
-            name: "Salesperson 01 (Yogeetha)",
-            clients: 18,
-            followups: 42,
-            won: 14,
-            revenue: 290000,
-            conversion: "77.8%",
-          },
-          {
-            id: "sp2",
-            badge: "S2",
-            name: "Salesperson 02 (Adhithya)",
+            name: "Yogeetha",
             clients: 16,
-            followups: 38,
+            followups: 60,
             won: 12,
             revenue: 215000,
             conversion: "75.0%",
           },
           {
+            id: "sp2",
+            badge: "S2",
+            name: "Adhithya",
+            clients: 14,
+            followups: 60,
+            won: 10,
+            revenue: 140000,
+            conversion: "72.2%",
+          },
+          {
             id: "sp3",
             badge: "S3",
-            name: "Salesperson 03 (Jayasakthi)",
-            clients: 14,
-            followups: 35,
-            won: 10,
-            revenue: 175500,
-            conversion: "71.4%",
+            name: "Jayasakthi",
+            clients: 12,
+            followups: 60,
+            won: 8,
+            revenue: 65000,
+            conversion: "69.4%",
           },
         ];
 
