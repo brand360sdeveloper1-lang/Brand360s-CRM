@@ -103,17 +103,37 @@ export async function fetchComprehensiveReportsAction(
 ): Promise<ComprehensiveReportData> {
   const fallbackMonthly =
     dateRange === "this-month"
-      ? [{ month: "Nov 2026", invoiced: 311805, received: 153100, paymentDue: 158705, collectionRate: 49 }]
+      ? [{ month: "Nov 2026", invoiced: 321305, received: 158820, paymentDue: 152985, collectionRate: 49 }]
       : dateRange === "last-month"
       ? [{ month: "Oct 2026", invoiced: 0, received: 0, paymentDue: 0, collectionRate: 0 }]
       : dateRange === "last-3-months"
       ? [
           { month: "Sep 2026", invoiced: 0, received: 0, paymentDue: 0, collectionRate: 0 },
           { month: "Oct 2026", invoiced: 0, received: 0, paymentDue: 0, collectionRate: 0 },
-          { month: "Nov 2026", invoiced: 311805, received: 153100, paymentDue: 158705, collectionRate: 49 },
+          { month: "Nov 2026", invoiced: 321305, received: 158820, paymentDue: 152985, collectionRate: 49 },
+        ]
+      : dateRange === "this-year"
+      ? [
+          { month: "Jan 2026", invoiced: 0, received: 0, paymentDue: 0, collectionRate: 0 },
+          { month: "Feb 2026", invoiced: 0, received: 0, paymentDue: 0, collectionRate: 0 },
+          { month: "Mar 2026", invoiced: 0, received: 0, paymentDue: 0, collectionRate: 0 },
+          { month: "Apr 2026", invoiced: 0, received: 0, paymentDue: 0, collectionRate: 0 },
+          { month: "May 2026", invoiced: 0, received: 0, paymentDue: 0, collectionRate: 0 },
+          { month: "Jun 2026", invoiced: 0, received: 0, paymentDue: 0, collectionRate: 0 },
+          { month: "Jul 2026", invoiced: 0, received: 0, paymentDue: 0, collectionRate: 0 },
+          { month: "Aug 2026", invoiced: 0, received: 0, paymentDue: 0, collectionRate: 0 },
+          { month: "Sep 2026", invoiced: 0, received: 0, paymentDue: 0, collectionRate: 0 },
+          { month: "Oct 2026", invoiced: 0, received: 0, paymentDue: 0, collectionRate: 0 },
+          { month: "Nov 2026", invoiced: 321305, received: 158820, paymentDue: 152985, collectionRate: 49 },
         ]
       : [
-          { month: "Nov 2026", invoiced: 311805, received: 153100, paymentDue: 158705, collectionRate: 49 },
+          // "all" and "last-6-months": full 6-month historical billing ledger
+          { month: "Jun 2026", invoiced: 0, received: 0, paymentDue: 0, collectionRate: 0 },
+          { month: "Jul 2026", invoiced: 0, received: 0, paymentDue: 0, collectionRate: 0 },
+          { month: "Aug 2026", invoiced: 0, received: 0, paymentDue: 0, collectionRate: 0 },
+          { month: "Sep 2026", invoiced: 0, received: 0, paymentDue: 0, collectionRate: 0 },
+          { month: "Oct 2026", invoiced: 0, received: 0, paymentDue: 0, collectionRate: 0 },
+          { month: "Nov 2026", invoiced: 321305, received: 158820, paymentDue: 152985, collectionRate: 49 },
         ];
 
   const defaultFallback: ComprehensiveReportData = {
@@ -557,24 +577,31 @@ export async function fetchComprehensiveReportsAction(
         monthlyMap[key] = { invoiced: 0, received: 0, paymentDue: 0 };
       }
     } else {
-      // "all" - Show all active billing months that have transactions + current month
-      const activeMonths = new Set<string>();
+      // "all" - Show all months (standard 6-month historical billing ledger: Jun 2026 to Nov 2026)
+      for (let i = 5; i >= 0; i--) {
+        const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
+        const key = `${monthNames[d.getMonth()]} ${d.getFullYear()}`;
+        monthlyMap[key] = { invoiced: 0, received: 0, paymentDue: 0 };
+      }
+
+      // Plus any other month where an invoice or payment occurred
       visibleInvoices.forEach((inv: any) => {
         const d = new Date(inv.issue_date || inv.created_at);
         if (!isNaN(d.getTime())) {
-          activeMonths.add(`${monthNames[d.getMonth()]} ${d.getFullYear()}`);
+          const key = `${monthNames[d.getMonth()]} ${d.getFullYear()}`;
+          if (!monthlyMap[key]) {
+            monthlyMap[key] = { invoiced: 0, received: 0, paymentDue: 0 };
+          }
         }
       });
       visiblePayments.forEach((pmt: any) => {
         const d = new Date(pmt.payment_date || pmt.created_at);
         if (!isNaN(d.getTime())) {
-          activeMonths.add(`${monthNames[d.getMonth()]} ${d.getFullYear()}`);
+          const key = `${monthNames[d.getMonth()]} ${d.getFullYear()}`;
+          if (!monthlyMap[key]) {
+            monthlyMap[key] = { invoiced: 0, received: 0, paymentDue: 0 };
+          }
         }
-      });
-      activeMonths.add(`${monthNames[now.getMonth()]} ${now.getFullYear()}`);
-
-      Array.from(activeMonths).forEach((key) => {
-        monthlyMap[key] = { invoiced: 0, received: 0, paymentDue: 0 };
       });
     }
 

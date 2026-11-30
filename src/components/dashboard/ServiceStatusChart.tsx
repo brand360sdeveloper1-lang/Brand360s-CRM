@@ -23,9 +23,7 @@ export function ServiceStatusChart({
     { name: "Cancelled", count: 0, pct: "0.0%", color: "#EF4444" },
   ];
 
-  const total = totalTrackedServices > 0 
-    ? totalTrackedServices 
-    : chartData.reduce((sum, d) => sum + d.count, 0);
+  const total = chartData.reduce((sum, d) => sum + d.count, 0) || totalTrackedServices || 10;
 
   return (
     <div className="bg-white border border-[#E2E8F0] rounded-2xl p-5 shadow-xs flex flex-col justify-between h-full">

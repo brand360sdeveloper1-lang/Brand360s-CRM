@@ -44,8 +44,10 @@ export function RevenueChart({
 
   const formatYAxis = (value: number) => {
     if (value === 0) return "₹0";
-    if (value >= 100000) return `₹${Math.round(value / 100000)}L`;
-    return `₹${Math.round(value / 1000)}k`;
+    if (value >= 10000000) return `₹${(value / 10000000).toFixed(1).replace(/\.0$/, "")}Cr`;
+    if (value >= 100000) return `₹${(value / 100000).toFixed(1).replace(/\.0$/, "")}L`;
+    if (value >= 1000) return `₹${(value / 1000).toFixed(1).replace(/\.0$/, "")}k`;
+    return `₹${value}`;
   };
 
   return (

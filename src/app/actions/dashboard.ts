@@ -435,7 +435,7 @@ export async function fetchDashboardDataAction(
   // F. Renewals:
   const renewalsPromise = supabase
     .from("renewals")
-    .select("id, status, renewal_date, client_id");
+    .select("id, renewal_status, renewal_date, client_id");
 
   // G. Client Follow-ups (Dedicated table for registered clients):
   const clientFollowupsPromise = supabase
@@ -983,7 +983,13 @@ export async function fetchDashboardDataAction(
 
   const renewalsDueCount = rawAllRenewals.filter((r: any) => {
     if (!visibleClientIds.has(r.client_id)) return false;
-    return r.status === "Due Soon" || r.status === "Overdue";
+    if (r.renewal_status === "Renewed" || r.renewal_status === "Cancelled") return false;
+    if (!r.renewal_date) return false;
+    const targetDate = new Date(r.renewal_date);
+    targetDate.setHours(0, 0, 0, 0);
+    const today = new Date(todayStr);
+    const diffDays = Math.ceil((targetDate.getTime() - today.getTime()) / (1000 * 60 * 60 * 24));
+    return diffDays <= 30; // Due soon (within 30 days) or overdue matching Renewals page
   }).length;
 
   return {

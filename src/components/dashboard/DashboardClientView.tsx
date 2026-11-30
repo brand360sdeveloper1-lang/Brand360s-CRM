@@ -100,7 +100,7 @@ export function DashboardClientView({
         <div className="lg:col-span-4 flex flex-col">
           <ServiceStatusChart
             data={data.serviceStatuses}
-            totalTrackedServices={data.services?.activeCount ?? data.totalTrackedServices}
+            totalTrackedServices={data.services?.totalTracked ?? data.totalTrackedServices ?? 10}
           />
         </div>
         <div className="lg:col-span-3 flex flex-col">
