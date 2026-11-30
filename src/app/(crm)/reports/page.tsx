@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState, useCallback } from "react";
+import Link from "next/link";
 import {
   fetchComprehensiveReportsAction,
   ComprehensiveReportData,
@@ -8,7 +9,7 @@ import {
 import { ReportsHeader } from "@/components/reports/ReportsHeader";
 import { ReportStatsCards } from "@/components/reports/ReportStatsCards";
 import { ReportsContentTabs } from "@/components/reports/ReportsContentTabs";
-import { Calendar } from "lucide-react";
+import { Calendar, ShieldAlert, Loader2 } from "lucide-react";
 import { useToast } from "@/components/common/ToastProvider";
 
 export default function ReportsPage() {
@@ -169,6 +170,41 @@ export default function ReportsPage() {
 
     toastSuccess("Master Report Exported", "Comprehensive multi-section CSV downloaded.");
   };
+
+  // 1. Initial loading screen
+  if (isLoading && !reportData) {
+    return (
+      <div className="min-h-[60vh] flex flex-col items-center justify-center gap-3">
+        <Loader2 className="w-8 h-8 animate-spin text-[#0481A2]" />
+        <p className="text-xs font-medium text-slate-500">Checking authorization &amp; loading metrics...</p>
+      </div>
+    );
+  }
+
+  // 2. Strict permission check: only CEO and Yogeetha can view reports
+  if (reportData && !reportData.isAuthorized) {
+    return (
+      <div className="min-h-[70vh] flex items-center justify-center p-4">
+        <div className="max-w-md w-full bg-white rounded-3xl p-8 border border-slate-200/90 shadow-sm text-center relative overflow-hidden">
+          <div className="w-16 h-16 rounded-2xl bg-amber-50 text-amber-600 border border-amber-200 flex items-center justify-center mx-auto mb-4 shadow-2xs">
+            <ShieldAlert size={32} />
+          </div>
+          <h2 className="text-xl font-bold text-[#1B3260] mb-2 font-heading tracking-tight">
+            Access Restricted
+          </h2>
+          <p className="text-sm text-slate-500 mb-6 leading-relaxed">
+            The Reports &amp; Analytics module is restricted to authorized accounts (CEO &amp; Yogeetha) only. You do not have permission to access company report analytics.
+          </p>
+          <Link
+            href="/dashboard"
+            className="inline-flex items-center justify-center gap-2 px-5 py-2.5 bg-[#243E76] hover:bg-[#1B3260] text-white text-xs font-semibold rounded-xl shadow-xs transition-colors cursor-pointer"
+          >
+            Return to Dashboard
+          </Link>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="space-y-6">

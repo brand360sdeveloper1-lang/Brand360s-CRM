@@ -2,6 +2,7 @@
 
 import { createClient } from "@/lib/supabase/server";
 import { isSupabaseConfigured } from "@/lib/supabase/config";
+import { isReportsAllowedUser } from "@/lib/constants/reports-access";
 
 export interface ReportSummaryKpis {
   totalAmount: number;
@@ -84,6 +85,7 @@ export interface FollowupReportData {
 }
 
 export interface ComprehensiveReportData {
+  isAuthorized: boolean;
   currentUserRole: "admin" | "employee";
   currentUserName: string;
   currentUserId: string;
@@ -100,6 +102,7 @@ export async function fetchComprehensiveReportsAction(
   dateRange: "this-month" | "last-month" | "last-3-months" | "last-6-months" | "this-year" | "all" = "all"
 ): Promise<ComprehensiveReportData> {
   const defaultFallback: ComprehensiveReportData = {
+    isAuthorized: true,
     currentUserRole: "admin",
     currentUserName: "CEO",
     currentUserId: "",
@@ -284,6 +287,7 @@ export async function fetchComprehensiveReportsAction(
     let currentUserRole: "admin" | "employee" = "admin";
     let currentUserName = "CEO";
     let currentUserId = user?.id || "";
+    let currentUserEmail = user?.email || "";
 
     if (user?.id) {
       const { data: profile } = await supabase
@@ -295,7 +299,52 @@ export async function fetchComprehensiveReportsAction(
       if (profile) {
         currentUserRole = profile.role === "admin" ? "admin" : "employee";
         currentUserName = profile.full_name || profile.email?.split("@")[0] || "Team Member";
+        currentUserEmail = profile.email || currentUserEmail;
       }
+    }
+
+    // Reports page access is strictly restricted to:
+    // 1. Yogeetha (growth.brand360s@gmail.com, 36d21eba)
+    // 2. CEO (brand360s.developer2@gmail.com, 8c868c12)
+    const isAuthorized = isReportsAllowedUser({
+      id: currentUserId,
+      email: currentUserEmail,
+      full_name: currentUserName,
+    });
+
+    if (!isAuthorized) {
+      return {
+        isAuthorized: false,
+        currentUserRole,
+        currentUserName,
+        currentUserId,
+        kpis: {
+          totalAmount: 0,
+          paymentsReceived: 0,
+          paymentDue: 0,
+          totalInvoiced: 0,
+          totalClients: 0,
+          activeServices: 0,
+          completedServices: 0,
+          totalFollowups: 0,
+          collectionRate: 0,
+        },
+        monthlyRevenue: [],
+        salespersonPerformance: [],
+        serviceBreakdown: [],
+        clientGrowth: [],
+        clientList: [],
+        followupReport: {
+          total: 0,
+          today: 0,
+          overdue: 0,
+          inFollowup: 0,
+          likelyToConvert: 0,
+          completed: 0,
+          conversionRate: 0,
+          byType: [],
+        },
+      };
     }
 
     const isAdmin = currentUserRole === "admin";
@@ -714,6 +763,7 @@ export async function fetchComprehensiveReportsAction(
     };
 
     return {
+      isAuthorized: true,
       currentUserRole,
       currentUserName,
       currentUserId,

@@ -89,6 +89,7 @@ export function AppLayout({ children, userProfile }: AppLayoutProps) {
         <AppSidebar
           isCollapsed={isCollapsed}
           setIsCollapsed={setIsCollapsed}
+          userId={userProfile?.id}
           userRole={userProfile?.role || "admin"}
           userFullName={userProfile?.fullName || "Uki0070411"}
           userEmail={userProfile?.email || "admin@brand360s.co"}
@@ -106,6 +107,7 @@ export function AppLayout({ children, userProfile }: AppLayoutProps) {
             <AppSidebar
               isCollapsed={false}
               setIsCollapsed={() => setMobileMenuOpen(false)}
+              userId={userProfile?.id}
               userRole={userProfile?.role || "admin"}
               userFullName={userProfile?.fullName || "Uki0070411"}
               userEmail={userProfile?.email || "admin@brand360s.co"}

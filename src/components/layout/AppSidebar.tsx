@@ -17,8 +17,9 @@ import {
   LogOut,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
-import { useState, useRef, useEffect } from "react";
+import { useState, useRef, useEffect, useMemo } from "react";
 import { logoutAction } from "@/app/actions/auth";
+import { isReportsAllowedUser } from "@/lib/constants/reports-access";
 
 interface AppSidebarProps {
   isCollapsed?: boolean;
@@ -26,6 +27,7 @@ interface AppSidebarProps {
   userRole?: string;
   userFullName?: string;
   userEmail?: string;
+  userId?: string;
 }
 
 export function AppSidebar({
@@ -34,6 +36,7 @@ export function AppSidebar({
   userRole = "admin",
   userFullName = "Uki0070411",
   userEmail,
+  userId,
 }: AppSidebarProps) {
   const pathname = usePathname();
   const [internalIsCollapsed, setInternalIsCollapsed] = useState(false);
@@ -68,7 +71,7 @@ export function AppSidebar({
   };
 
   // CRM Navigation Menu items matching Brand360s mock design
-  const navItems = [
+  const allNavItems = [
     { label: "Dashboard", href: "/dashboard", icon: LayoutDashboard },
     { label: "Clients", href: "/clients", icon: Users },
     { label: "Payments", href: "/payments", icon: CreditCard },
@@ -76,6 +79,24 @@ export function AppSidebar({
     { label: "Follow-ups", href: "/follow-ups", icon: Calendar },
     { label: "Reports", href: "/reports", icon: BarChart3 },
   ];
+
+  // Access to Reports is strictly limited to CEO and Yogeetha
+  const canAccessReports = useMemo(() => {
+    return isReportsAllowedUser({
+      id: userId,
+      email: userEmail,
+      fullName: userFullName,
+    });
+  }, [userId, userEmail, userFullName]);
+
+  const navItems = useMemo(() => {
+    return allNavItems.filter((item) => {
+      if (item.href === "/reports") {
+        return canAccessReports;
+      }
+      return true;
+    });
+  }, [canAccessReports]);
 
   // Admin items
   const adminItems = [
