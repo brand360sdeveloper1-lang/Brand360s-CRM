@@ -98,12 +98,9 @@ export default function FollowupsPage() {
     setErrorMessage(null);
 
     try {
-      const [fData, lData] = await Promise.all([
-        fetchFollowupsAction(),
-        fetchUnconvertedLeadsAction(),
-      ]);
+      const lData = await fetchUnconvertedLeadsAction();
       if (currentReqId === requestIdRef.current) {
-        setFollowups(fData || []);
+        setFollowups([]);
         setUnconvertedLeads(lData || []);
       }
     } catch (err: any) {
@@ -165,9 +162,9 @@ export default function FollowupsPage() {
   }, [unconvertedLeads]);
 
   // Active follow-ups in My Follow-ups / All Follow-ups:
-  // Includes all follow-ups with logged activity, or created for clients
+  // Strictly unconverted leads with activity logged or follow-ups scheduled (Client follow-ups belong to Client pages)
   const activeFollowups = useMemo(() => {
-    const list: FollowupItem[] = [...followups];
+    const list: FollowupItem[] = [];
     unconvertedLeads.forEach((l: any) => {
       if (l.hasActivityLogged && !list.some((f) => f.id === l.id)) {
         list.push({
@@ -182,7 +179,7 @@ export default function FollowupsPage() {
           title: l.title || `Follow-up: ${l.companyName}`,
           followUpType: l.nextFollowupType || l.followUpType || "General",
           type: l.nextFollowupType || l.followUpType || "General",
-          dueDate: l.nextFollowupDate || l.dueDate,
+          dueDate: l.nextFollowupDate || l.dueDate || todayStr,
           dueTime: l.dueTime || null,
           priority: l.priority || "Medium",
           status: l.status || "Pending",
@@ -200,7 +197,7 @@ export default function FollowupsPage() {
       }
     });
     return list;
-  }, [followups, unconvertedLeads]);
+  }, [unconvertedLeads, todayStr]);
 
   const totalCount = activeFollowups.length;
   const myCount = activeFollowups.filter((f) => f.assignedToId === currentUserId).length;
@@ -865,6 +862,8 @@ export default function FollowupsPage() {
           mode={editingFollowup ? "edit" : "create"}
           initialData={editingFollowup}
           isAdmin={isAdmin}
+          isLeadMode={true}
+          availableLeads={unconvertedLeads}
         />
       )}
 
