@@ -45,6 +45,55 @@ import { useToast } from "@/components/common/ToastProvider";
 import { ErrorRetryState } from "@/components/common/ErrorRetryState";
 import { FollowupStatsCards } from "@/components/followups/FollowupStatsCards";
 
+// Helper to extract clean discussion notes / description from raw notes or JSON metadata
+function getCleanDescription(rawNotes?: string | null): string | null {
+  if (!rawNotes || typeof rawNotes !== "string") return null;
+  const trimmed = rawNotes.trim();
+  if (!trimmed) return null;
+
+  if (trimmed.startsWith("{")) {
+    try {
+      const parsed = JSON.parse(trimmed);
+
+      // 1. Most recent interaction notes from history
+      if (Array.isArray(parsed.history) && parsed.history.length > 0) {
+        for (const h of parsed.history) {
+          if (h.notes && typeof h.notes === "string" && h.notes.trim()) {
+            const outcomePrefix = h.outcome ? `[${h.outcome}] ` : "";
+            return `${outcomePrefix}${h.notes.trim()}`;
+          }
+        }
+        const latest = parsed.history[0];
+        if (latest?.outcome) {
+          return `Recent Follow-up: ${latest.outcome}`;
+        }
+      }
+
+      // 2. userNotes or notes in JSON
+      if (parsed.userNotes && typeof parsed.userNotes === "string" && parsed.userNotes.trim()) {
+        const outcomePrefix = parsed.lastOutcome ? `[${parsed.lastOutcome}] ` : "";
+        return `${outcomePrefix}${parsed.userNotes.trim()}`;
+      }
+      if (parsed.notes && typeof parsed.notes === "string" && parsed.notes.trim()) {
+        const outcomePrefix = parsed.lastOutcome ? `[${parsed.lastOutcome}] ` : "";
+        return `${outcomePrefix}${parsed.notes.trim()}`;
+      }
+
+      // 3. Last outcome if present
+      if (parsed.lastOutcome) {
+        return `Outcome: ${parsed.lastOutcome}`;
+      }
+
+      // If it only has entityId/roc/nicCode metadata, return null so entityId is never shown
+      return null;
+    } catch {
+      return null;
+    }
+  }
+
+  return trimmed;
+}
+
 export default function FollowupsPage() {
   const [followups, setFollowups] = useState<FollowupItem[]>([]);
   const [isLoading, setIsLoading] = useState(true);
@@ -167,6 +216,8 @@ export default function FollowupsPage() {
     const list: FollowupItem[] = [];
     unconvertedLeads.forEach((l: any) => {
       if (l.hasActivityLogged && !list.some((f) => f.id === l.id)) {
+        const cleanNotes = getCleanDescription(l.notes);
+
         list.push({
           id: l.id,
           clientId: "",
@@ -183,8 +234,8 @@ export default function FollowupsPage() {
           dueTime: l.dueTime || null,
           priority: l.priority || "Medium",
           status: l.status || "Pending",
-          notes: l.notes,
-          description: l.notes,
+          notes: cleanNotes || "",
+          description: cleanNotes || "",
           completionNotes: l.completionNotes || null,
           completedAt: null,
           completedByName: null,
@@ -668,8 +719,8 @@ export default function FollowupsPage() {
                           >
                             {f.title}
                           </button>
-                          {f.notes && (
-                            <span className="text-[11px] text-slate-400 font-normal line-clamp-1 mt-0.5">
+                          {f.notes && f.notes.trim() !== "" && (
+                            <span className="text-[11px] text-slate-500 font-normal line-clamp-1 mt-0.5">
                               {f.notes}
                             </span>
                           )}
