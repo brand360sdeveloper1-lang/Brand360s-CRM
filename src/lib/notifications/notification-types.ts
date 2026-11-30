@@ -49,6 +49,8 @@ export interface NotificationItem {
 
 export interface NotificationCounts {
   all: number;
+  target: number;
+  followup: number;
   alert: number;
   update: number;
   unread: number;

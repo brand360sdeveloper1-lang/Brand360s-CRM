@@ -1011,7 +1011,7 @@ export async function assignClientServiceEmployeeAction(
     .eq("id", user.id)
     .single();
 
-  const isAdmin = currentUserProfile?.role === "admin";
+  const isAdmin = currentUserProfile?.role?.toLowerCase() === "admin";
 
   // 2. Fetch service with client to verify ownership/assignment authority
   const { data: currentService, error: svcFetchError } = await supabase

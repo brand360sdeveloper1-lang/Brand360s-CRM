@@ -67,10 +67,15 @@ export function CreateFollowupModal({
 
   const [clients, setClients] = useState<any[]>([]);
   const [employees, setEmployees] = useState<any[]>([]);
+  const [resolvedIsAdmin, setResolvedIsAdmin] = useState<boolean>(isAdmin);
   const [selectedClientId, setSelectedClientId] = useState<string>("");
   const [selectedAssignedTo, setSelectedAssignedTo] = useState<string>("");
 
   const { success, error: toastError } = useToast();
+
+  useEffect(() => {
+    setResolvedIsAdmin(isAdmin);
+  }, [isAdmin]);
 
   // Load clients and employees
   useEffect(() => {
@@ -84,6 +89,15 @@ export function CreateFollowupModal({
       if (isAdmin) {
         fetchSalespeopleAction().then((data) => {
           setEmployees(data || []);
+        });
+      } else {
+        import("@/app/actions/profile").then(({ getCurrentUserProfileAction }) => {
+          getCurrentUserProfileAction().then((prof) => {
+            if (prof?.role?.toLowerCase() === "admin") {
+              setResolvedIsAdmin(true);
+              fetchSalespeopleAction().then((data) => setEmployees(data || []));
+            }
+          });
         });
       }
     }
@@ -363,9 +377,9 @@ export function CreateFollowupModal({
             <div>
               <label className="block text-slate-700 font-semibold mb-1 flex items-center justify-between">
                 <span>Assigned Employee</span>
-                {isAdmin && <span className="text-[10px] text-slate-400 font-normal">Admin Override</span>}
+                {resolvedIsAdmin && <span className="text-[10px] text-slate-400 font-normal">Admin Override</span>}
               </label>
-              {isAdmin ? (
+              {resolvedIsAdmin ? (
                 <select
                   name="assigned_to"
                   value={selectedAssignedTo}

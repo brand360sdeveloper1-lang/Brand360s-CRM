@@ -278,23 +278,7 @@ export async function fetchAllInstallmentsAction() {
 
   return (schedules || []).map((s: any) => {
     const amount = Number(s.amount) || 0;
-    const allocations = (s.installment_allocations || []).map((ia: any) => ({
-      id: ia.id,
-      amount: Number(ia.allocated_amount) || 0,
-      createdAt: ia.created_at,
-      paymentId: ia.payment?.id,
-      paymentDate: ia.payment?.payment_date,
-      paymentMethod: ia.payment?.payment_method,
-      transactionRef: ia.payment?.transaction_ref,
-      status: ia.payment?.status,
-      recordedBy: ia.payment?.recorder?.full_name || "System",
-    }));
-
-    const validAllocPaid = allocations
-      .filter((a: any) => !a.status || ["Verified", "Completed", "Received", "Approved"].includes(a.status))
-      .reduce((sum: number, a: any) => sum + (Number(a.amount) || 0), 0);
-
-    const amountPaid = allocations.length > 0 ? validAllocPaid : (Number(s.amount_paid) || 0);
+    const amountPaid = Number(s.amount_paid) || 0;
     const remaining = Math.max(0, amount - amountPaid);
     const isOverdue = s.due_date < today && s.status !== "Paid in full" && s.status !== "Cancelled" && remaining > 0;
 
@@ -312,6 +296,18 @@ export async function fetchAllInstallmentsAction() {
     } else {
       computedStatus = "Upcoming";
     }
+
+    const allocations = (s.installment_allocations || []).map((ia: any) => ({
+      id: ia.id,
+      amount: Number(ia.allocated_amount) || 0,
+      createdAt: ia.created_at,
+      paymentId: ia.payment?.id,
+      paymentDate: ia.payment?.payment_date,
+      paymentMethod: ia.payment?.payment_method,
+      transactionRef: ia.payment?.transaction_ref,
+      status: ia.payment?.status,
+      recordedBy: ia.payment?.recorder?.full_name || "System",
+    }));
 
     return {
       id: s.id,
@@ -492,7 +488,9 @@ export async function recordPaymentAction(
 
   // 1b. Check if invoice allocations were passed with this payment
   if (parsedAllocations.length > 0 && status === "Verified" && newPaymentId) {
-    const allocRes = await allocatePaymentToInvoicesAction(newPaymentId, parsedAllocations);
+    const allocRes = await allocatePaymentToInvoicesAction(newPaymentId, parsedAllocations, {
+      skipInstallmentDistribution: Boolean(installmentId),
+    });
     if (!allocRes.success) {
       // Roll back the newly inserted payment so a failed allocation does not leave an unallocated payment
       await supabase.from("payments").delete().eq("id", newPaymentId);
@@ -502,15 +500,8 @@ export async function recordPaymentAction(
     }
   }
 
-  // 2. If an installment milestone was explicitly selected and the payment is verified, ensure an allocation exists and update the installment
-  if (installmentId && status === "Verified" && newPaymentId) {
-    const { data: existingInstAlloc } = await supabase
-      .from("installment_payment_allocations")
-      .select("id")
-      .eq("installment_id", installmentId)
-      .eq("payment_id", newPaymentId)
-      .maybeSingle();
-
+  // 2. If an installment milestone was explicitly selected and the payment is verified, update the installment
+  if (installmentId && status === "Verified") {
     const { data: schedule, error: schedFetchError } = await supabase
       .from("payment_schedules")
       .select("id, amount, amount_paid, due_date")
@@ -521,17 +512,53 @@ export async function recordPaymentAction(
       return { error: schedFetchError?.message || "Selected installment schedule not found." };
     }
 
-    const currentPaid = Number(schedule.amount_paid) || 0;
+    const { data: existingInstAlloc } = await supabase
+      .from("installment_payment_allocations")
+      .select("id")
+      .eq("installment_id", installmentId)
+      .eq("payment_id", newPaymentId)
+      .maybeSingle();
+
     const targetAmount = Number(schedule.amount) || 0;
-    const allocAmount = Math.min(amount, Math.max(0, targetAmount - currentPaid)) || amount;
+    const validStatuses = ["Verified", "Completed", "Received", "Approved"];
+
+    const { data: validAllocs, error: allocFetchErr } = await supabase
+      .from("installment_payment_allocations")
+      .select("payment_id, allocated_amount, payment:payments!payment_id(status)")
+      .eq("installment_id", installmentId);
+
+    if (allocFetchErr) {
+      return { error: `Failed to verify installment allocations: ${allocFetchErr.message}` };
+    }
+
+    const currentValidPaid = (validAllocs || []).reduce((sum: number, row: any) => {
+      if (row.payment_id === newPaymentId) return sum;
+      const pStatus = Array.isArray(row.payment) ? row.payment[0]?.status : row.payment?.status;
+      if (validStatuses.includes(pStatus)) {
+        return sum + (Number(row.allocated_amount) || 0);
+      }
+      return sum;
+    }, 0);
+
+    const outstanding = Math.max(0, targetAmount - currentValidPaid);
 
     if (!existingInstAlloc) {
+      if (outstanding <= 0) {
+        return { error: "This installment is already fully paid and has no outstanding balance." };
+      }
+
+      if (amount > outstanding + 0.01) {
+        return {
+          error: `Payment amount (₹${amount.toLocaleString("en-IN")}) exceeds the installment's remaining balance (₹${outstanding.toLocaleString("en-IN")}).`,
+        };
+      }
+
       const { error: instAllocError } = await supabase
         .from("installment_payment_allocations")
         .insert({
           installment_id: installmentId,
           payment_id: newPaymentId,
-          allocated_amount: allocAmount,
+          allocated_amount: amount,
         });
 
       if (instAllocError) {
@@ -539,7 +566,7 @@ export async function recordPaymentAction(
       }
     }
 
-    const newPaid = existingInstAlloc ? currentPaid : currentPaid + allocAmount;
+    const newPaid = existingInstAlloc ? currentValidPaid + amount : currentValidPaid + amount;
     const today = new Date().toISOString().split("T")[0];
 
     let newStatus = "Pending";
@@ -605,6 +632,78 @@ export async function createInstallmentAction(
 
   if (!clientId || !amount || isNaN(amount) || amount <= 0 || !dueDate) {
     return { error: "Please provide valid installment title, positive amount, and due date." };
+  }
+
+  // Validate against linked invoice total if invoiceId is provided
+  if (invoiceId) {
+    const { data: invoice, error: invError } = await supabase
+      .from("invoices")
+      .select("id, client_id, total_amount")
+      .eq("id", invoiceId)
+      .single();
+
+    if (invError || !invoice) {
+      return { error: invError?.message || "Linked invoice not found." };
+    }
+
+    if (invoice.client_id !== clientId) {
+      return { error: "Selected invoice does not belong to the selected client." };
+    }
+
+    if (clientServiceId) {
+      const { data: svc, error: svcError } = await supabase
+        .from("client_services")
+        .select("id, client_id")
+        .eq("id", clientServiceId)
+        .single();
+
+      if (svcError || !svc || svc.client_id !== clientId) {
+        return { error: "Selected service does not belong to the selected client." };
+      }
+
+      const { data: invItems } = await supabase
+        .from("invoice_items")
+        .select("client_service_id")
+        .eq("invoice_id", invoiceId);
+
+      const linkedServiceIds = (invItems || [])
+        .map((item: any) => item.client_service_id)
+        .filter(Boolean);
+
+      if (linkedServiceIds.length > 0 && !linkedServiceIds.includes(clientServiceId)) {
+        return { error: "Selected invoice is not linked to the selected service." };
+      }
+    }
+
+    let existingQuery = supabase
+      .from("payment_schedules")
+      .select("amount")
+      .eq("client_id", clientId)
+      .neq("status", "Cancelled");
+
+    if (clientServiceId) {
+      existingQuery = existingQuery.eq("client_service_id", clientServiceId);
+    } else {
+      existingQuery = existingQuery.eq("invoice_id", invoiceId);
+    }
+
+    const { data: existingSchedules, error: schedQueryError } = await existingQuery;
+    if (schedQueryError) {
+      return { error: `Failed to verify existing installment totals: ${schedQueryError.message}` };
+    }
+
+    const existingTotal = (existingSchedules || []).reduce(
+      (sum: number, row: any) => sum + (Number(row.amount) || 0),
+      0
+    );
+    const maxInvoiceTotal = Number(invoice.total_amount) || 0;
+
+    if (existingTotal + amount > maxInvoiceTotal + 0.01) {
+      const remaining = Math.max(0, maxInvoiceTotal - existingTotal);
+      return {
+        error: `Total scheduled installments (₹${(existingTotal + amount).toLocaleString("en-IN")}) cannot exceed the linked invoice total (₹${maxInvoiceTotal.toLocaleString("en-IN")}). Remaining available to schedule: ₹${remaining.toLocaleString("en-IN")}.`,
+      };
+    }
   }
 
   // Count existing schedules for this service (or client if no service) for installment_number
@@ -742,32 +841,6 @@ export async function deleteInstallmentAction(installmentId: string, clientId: s
   const { data: { user } } = await supabase.auth.getUser();
   if (!user) return { error: "Authentication required." };
 
-  // Protect installments with payment history
-  const { data: schedule, error: fetchErr } = await supabase
-    .from("payment_schedules")
-    .select("id, amount_paid")
-    .eq("id", installmentId)
-    .single();
-
-  if (fetchErr || !schedule) {
-    return { error: fetchErr?.message || "Installment schedule not found." };
-  }
-
-  const { count: allocCount, error: allocErr } = await supabase
-    .from("installment_payment_allocations")
-    .select("id", { count: "exact", head: true })
-    .eq("installment_id", installmentId);
-
-  if (allocErr) {
-    return { error: `Failed to verify installment payment history: ${allocErr.message}` };
-  }
-
-  if ((Number(schedule.amount_paid) || 0) > 0 || (allocCount || 0) > 0) {
-    return {
-      error: "Cannot delete an installment with payment history. Please cancel it instead to preserve financial records.",
-    };
-  }
-
   const { error } = await supabase
     .from("payment_schedules")
     .delete()
@@ -800,7 +873,7 @@ export async function cancelInstallmentAction(
     .eq("id", user.id)
     .single();
 
-  if (profile?.role?.toLowerCase() !== "admin") {
+  if (profile?.role !== "admin") {
     return { error: "Only administrators can cancel installment schedules." };
   }
 
@@ -1009,7 +1082,8 @@ export async function fetchClientInvoicesForAllocationAction(clientId: string) {
  */
 export async function allocatePaymentToInvoicesAction(
   paymentId: string,
-  allocations: { invoiceId: string; amount: number }[]
+  allocations: { invoiceId: string; amount: number }[],
+  options?: { skipInstallmentDistribution?: boolean }
 ): Promise<PaymentAllocationResponse> {
   const supabase = await createClient();
 
@@ -1032,7 +1106,7 @@ export async function allocatePaymentToInvoicesAction(
     return { success: false, error: "Your account is inactive or unauthorized." };
   }
 
-  const isAdmin = profile.role === "admin";
+  const isAdmin = profile.role?.toLowerCase() === "admin";
 
   // 2. Fetch payment record with client details & existing allocations
   const { data: payment, error: paymentError } = await supabase
@@ -1255,7 +1329,8 @@ export async function allocatePaymentToInvoicesAction(
         })
         .eq("id", item.invoiceId);
 
-      // Distribute to client installments fallback
+      // Distribute to client installments fallback (skipped when an explicit installmentId is handled by recordPaymentAction)
+      if (!options?.skipInstallmentDistribution) {
       const { data: clientInstallments } = await supabase
         .from("payment_schedules")
         .select("id, amount, amount_paid, due_date, status, invoice_id")
@@ -1296,16 +1371,9 @@ export async function allocatePaymentToInvoicesAction(
               })
               .eq("id", inst.id);
 
-            // Record installment allocation entry (prevent duplicate inserts on retry)
-            const { data: existingInstAlloc } = await supabase
-              .from("installment_payment_allocations")
-              .select("id")
-              .eq("installment_id", inst.id)
-              .eq("payment_id", paymentId)
-              .maybeSingle();
-
-            if (!existingInstAlloc) {
-              const { error: instAllocError } = await supabase
+            // Record installment allocation entry if table exists
+            try {
+              await supabase
                 .from("installment_payment_allocations")
                 .insert({
                   installment_id: inst.id,
@@ -1313,18 +1381,14 @@ export async function allocatePaymentToInvoicesAction(
                   invoice_allocation_id: insertedAlloc.id,
                   allocated_amount: take,
                 });
-
-              if (instAllocError) {
-                return {
-                  success: false,
-                  error: `Failed to record installment allocation: ${instAllocError.message}`,
-                };
-              }
+            } catch (err: any) {
+              console.warn("Could not insert installment_payment_allocations record:", err);
             }
 
             unallocatedRem -= take;
           }
         }
+      }
       }
 
       results.push(insertedAlloc);
@@ -1427,7 +1491,7 @@ export async function editPaymentAction(params: EditPaymentParams): Promise<Paym
     .eq("id", user.id)
     .single();
 
-  const isAdmin = profile?.role?.toLowerCase() === "admin";
+  const isAdmin = profile?.role === "admin";
   const clientData: any = existingPayment.client;
   const isAssigned =
     clientData &&
@@ -1596,7 +1660,7 @@ export async function reversePaymentAction(params: ReversePaymentParams): Promis
     .eq("id", user.id)
     .single();
 
-  const isAdmin = profile?.role?.toLowerCase() === "admin";
+  const isAdmin = profile?.role === "admin";
   const clientData: any = payment.client;
 
   if (!isAdmin) {
@@ -1648,7 +1712,14 @@ export async function reversePaymentAction(params: ReversePaymentParams): Promis
     // Delete invoice payment allocations
     await supabase.from("invoice_payment_allocations").delete().eq("payment_id", params.paymentId);
 
-    // Mark payment as Reversed (preserving historical installment_payment_allocations for audit)
+    // Delete installment allocations if table exists
+    try {
+      await supabase.from("installment_payment_allocations").delete().eq("payment_id", params.paymentId);
+    } catch {
+      // Table may not be active
+    }
+
+    // Mark payment as Reversed
     const { error: revErr } = await supabase
       .from("payments")
       .update({
@@ -1663,74 +1734,6 @@ export async function reversePaymentAction(params: ReversePaymentParams): Promis
 
     if (revErr) {
       return { success: false, error: revErr.message || "Failed to reverse payment." };
-    }
-
-    // Recalculate affected installment schedules from remaining valid allocations
-    const { data: affectedInstAllocs, error: instFetchErr } = await supabase
-      .from("installment_payment_allocations")
-      .select("installment_id")
-      .eq("payment_id", params.paymentId);
-
-    if (instFetchErr) {
-      return { success: false, error: `Payment reversed, but failed to fetch affected installments: ${instFetchErr.message}` };
-    }
-
-    const affectedInstallmentIds = Array.from(
-      new Set((affectedInstAllocs || []).map((a: any) => a.installment_id).filter(Boolean))
-    );
-
-    if (affectedInstallmentIds.length > 0) {
-      const today = new Date().toISOString().split("T")[0];
-      const validStatuses = ["Verified", "Completed", "Received", "Approved"];
-
-      for (const instId of affectedInstallmentIds) {
-        const { data: instRow } = await supabase
-          .from("payment_schedules")
-          .select("id, amount, due_date, status")
-          .eq("id", instId)
-          .single();
-
-        if (!instRow || instRow.status === "Cancelled") continue;
-
-        const { data: validAllocs } = await supabase
-          .from("installment_payment_allocations")
-          .select("allocated_amount, payment:payments!payment_id(status)")
-          .eq("installment_id", instId);
-
-        const validPaid = (validAllocs || []).reduce((sum: number, row: any) => {
-          const pStatus = Array.isArray(row.payment) ? row.payment[0]?.status : row.payment?.status;
-          if (validStatuses.includes(pStatus)) {
-            return sum + (Number(row.allocated_amount) || 0);
-          }
-          return sum;
-        }, 0);
-
-        const targetAmount = Number(instRow.amount) || 0;
-        let newInstStatus = "Upcoming";
-        if (validPaid >= targetAmount && targetAmount > 0) {
-          newInstStatus = "Paid in full";
-        } else if (validPaid > 0) {
-          newInstStatus = instRow.due_date < today ? "Overdue" : "Partially Paid";
-        } else if (instRow.due_date < today) {
-          newInstStatus = "Overdue";
-        } else if (instRow.due_date === today) {
-          newInstStatus = "Due";
-        }
-
-        const { error: instUpdateErr } = await supabase
-          .from("payment_schedules")
-          .update({
-            amount_paid: validPaid,
-            status: newInstStatus,
-            paid_date: validPaid >= targetAmount && targetAmount > 0 ? today : null,
-            updated_at: new Date().toISOString(),
-          })
-          .eq("id", instId);
-
-        if (instUpdateErr) {
-          return { success: false, error: `Failed to recalculate installment ${instId}: ${instUpdateErr.message}` };
-        }
-      }
     }
   }
 

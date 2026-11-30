@@ -243,7 +243,7 @@ export async function scanDatabaseDuplicatesAction(): Promise<{
     .eq("id", user.id)
     .single();
 
-  if (profile?.role !== "admin") {
+  if (profile?.role?.toLowerCase() !== "admin") {
     throw new Error("Unauthorized: Only admins can scan duplicates.");
   }
 

@@ -2,6 +2,7 @@
 
 import { useActionState, useEffect, useState, useRef, useTransition, DragEvent, ChangeEvent } from "react";
 import { createPortal } from "react-dom";
+import { getServiceDeliverables } from "@/lib/constants/service-deliverables";
 import {
   Plus,
   X,
@@ -78,6 +79,43 @@ export function AssignServiceModal({
   const [discountPreset, setDiscountPreset] = useState("0");
   const [customDiscountPct, setCustomDiscountPct] = useState("0");
   const [workflowPreset, setWorkflowPreset] = useState<string>("");
+  const [step, setStep] = useState<1 | 2>(1);
+  const [deliverablesList, setDeliverablesList] = useState<
+    { id: string; title: string; selected: boolean; isCustom: boolean }[]
+  >([]);
+  const [customDeliverableInput, setCustomDeliverableInput] = useState<string>("");
+  const lastLoadedServiceRef = useRef<string>("");
+
+  const handleGoToStep2 = () => {
+    const normalizedName = serviceName.trim().toLowerCase();
+    if (lastLoadedServiceRef.current !== normalizedName) {
+      const template = getServiceDeliverables(serviceName);
+      setDeliverablesList(
+        template.map((title, idx) => ({
+          id: `tpl-${idx}-${Date.now()}`,
+          title,
+          selected: true,
+          isCustom: false,
+        }))
+      );
+      lastLoadedServiceRef.current = normalizedName;
+    }
+    setStep(2);
+  };
+
+  const handleAddCustomDeliverable = () => {
+    const trimmed = customDeliverableInput.trim();
+    if (!trimmed) return;
+    const exists = deliverablesList.some(
+      (d) => d.title.trim().toLowerCase() === trimmed.toLowerCase()
+    );
+    if (exists) return;
+    setDeliverablesList((prev) => [
+      ...prev,
+      { id: `custom-${Date.now()}`, title: trimmed, selected: true, isCustom: true },
+    ]);
+    setCustomDeliverableInput("");
+  };
 
   // Document Uploads State
   const [attachedFiles, setAttachedFiles] = useState<SelectedDocFile[]>([]);
@@ -852,28 +890,160 @@ export function AssignServiceModal({
             />
           </div>
 
+          <input
+            type="hidden"
+            name="deliverables_json"
+            value={JSON.stringify(
+              deliverablesList.filter((d) => d.selected).map((d) => d.title)
+            )}
+          />
+
+          {step === 2 && (
+            <div className="space-y-3">
+              <div className="flex items-center justify-between bg-slate-50 border border-slate-200 rounded-lg px-3 py-2">
+                <div>
+                  <p className="text-xs font-bold text-slate-800">
+                    Step 2: Select Service Deliverables
+                  </p>
+                  <p className="text-[11px] text-slate-500">
+                    {serviceName || "Service"} • {deliverablesList.filter((d) => d.selected).length} of{" "}
+                    {deliverablesList.length} selected
+                  </p>
+                </div>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setDeliverablesList((prev) => prev.map((d) => ({ ...d, selected: true })))
+                    }
+                    className="text-[11px] font-semibold text-[#0481A2] hover:underline cursor-pointer"
+                  >
+                    Select All
+                  </button>
+                  <span className="text-slate-300">|</span>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setDeliverablesList((prev) => prev.map((d) => ({ ...d, selected: false })))
+                    }
+                    className="text-[11px] font-semibold text-slate-500 hover:underline cursor-pointer"
+                  >
+                    Clear All
+                  </button>
+                </div>
+              </div>
+
+              <div className="flex gap-2">
+                <input
+                  type="text"
+                  value={customDeliverableInput}
+                  onChange={(e) => setCustomDeliverableInput(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter") {
+                      e.preventDefault();
+                      handleAddCustomDeliverable();
+                    }
+                  }}
+                  placeholder="Add custom deliverable..."
+                  className="flex-1 px-3 py-1.5 text-xs border border-slate-200 rounded-lg focus:outline-none focus:border-[#0481A2]"
+                />
+                <button
+                  type="button"
+                  onClick={handleAddCustomDeliverable}
+                  className="px-3 py-1.5 text-xs font-semibold text-white bg-[#0481A2] hover:bg-[#036c88] rounded-lg cursor-pointer"
+                >
+                  + Add
+                </button>
+              </div>
+
+              <div className="max-h-60 overflow-y-auto border border-slate-200 rounded-lg divide-y divide-slate-100">
+                {deliverablesList.length === 0 ? (
+                  <p className="p-4 text-center text-xs text-slate-400">
+                    No template deliverables for this service. Add custom deliverables above.
+                  </p>
+                ) : (
+                  deliverablesList.map((item) => (
+                    <label
+                      key={item.id}
+                      className="flex items-center justify-between px-3 py-2 hover:bg-slate-50 cursor-pointer text-xs"
+                    >
+                      <span className="flex items-center gap-2 text-slate-800">
+                        <input
+                          type="checkbox"
+                          checked={item.selected}
+                          onChange={() =>
+                            setDeliverablesList((prev) =>
+                              prev.map((d) =>
+                                d.id === item.id ? { ...d, selected: !d.selected } : d
+                              )
+                            )
+                          }
+                          className="rounded border-slate-300 text-[#0481A2]"
+                        />
+                        <span>{item.title}</span>
+                      </span>
+                      {item.isCustom && (
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.preventDefault();
+                            setDeliverablesList((prev) => prev.filter((d) => d.id !== item.id));
+                          }}
+                          className="text-[11px] text-rose-500 hover:text-rose-700 font-semibold cursor-pointer"
+                        >
+                          Remove
+                        </button>
+                      )}
+                    </label>
+                  ))
+                )}
+              </div>
+            </div>
+          )}
+
           <div className="pt-3 border-t border-slate-100 flex items-center justify-end gap-2">
-            <button
-              type="button"
-              onClick={onClose}
-              className="px-3.5 py-1.5 font-semibold text-slate-600 hover:bg-slate-100 rounded-lg transition-colors cursor-pointer"
-            >
-              Cancel
-            </button>
-            <button
-              type="submit"
-              disabled={isSubmitting}
-              className="px-4 py-1.5 font-semibold text-white bg-[#0481A2] hover:bg-[#036c88] rounded-lg shadow-xs transition-colors flex items-center gap-1.5 disabled:opacity-70 cursor-pointer"
-            >
-              {isSubmitting ? (
-                <>
-                  <Loader2 size={13} className="animate-spin" />
-                  <span>Assigning & Uploading...</span>
-                </>
-              ) : (
-                <span>Confirm Assignment</span>
-              )}
-            </button>
+            {step === 2 ? (
+              <>
+                <button
+                  type="button"
+                  onClick={() => setStep(1)}
+                  className="px-3.5 py-1.5 font-semibold text-slate-600 hover:bg-slate-100 rounded-lg transition-colors cursor-pointer"
+                >
+                  ← Back
+                </button>
+                <button
+                  type="submit"
+                  disabled={isSubmitting}
+                  className="px-4 py-1.5 font-semibold text-white bg-[#0481A2] hover:bg-[#036c88] rounded-lg shadow-xs transition-colors flex items-center gap-1.5 disabled:opacity-70 cursor-pointer"
+                >
+                  {isSubmitting ? (
+                    <>
+                      <Loader2 size={13} className="animate-spin" />
+                      <span>Assigning &amp; Uploading...</span>
+                    </>
+                  ) : (
+                    <span>Save Service</span>
+                  )}
+                </button>
+              </>
+            ) : (
+              <>
+                <button
+                  type="button"
+                  onClick={onClose}
+                  className="px-3.5 py-1.5 font-semibold text-slate-600 hover:bg-slate-100 rounded-lg transition-colors cursor-pointer"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  onClick={handleGoToStep2}
+                  className="px-4 py-1.5 font-semibold text-white bg-[#0481A2] hover:bg-[#036c88] rounded-lg shadow-xs transition-colors cursor-pointer"
+                >
+                  Next: Select Deliverables →
+                </button>
+              </>
+            )}
           </div>
         </form>
       </div>

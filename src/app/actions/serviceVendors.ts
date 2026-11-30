@@ -107,7 +107,7 @@ export async function assignVendorToClientServiceAction(
     .eq("id", user.id)
     .single();
 
-  const isAdmin = currentProfile?.role === "admin";
+  const isAdmin = currentProfile?.role?.toLowerCase() === "admin";
   const client = Array.isArray(serviceRecord.client) ? serviceRecord.client[0] : serviceRecord.client;
   const isAuthorized = isAdmin || (client && (client.assigned_salesperson === user.id || client.created_by === user.id));
 
@@ -221,7 +221,7 @@ export async function updateVendorAssignmentAction(
     .eq("id", user.id)
     .single();
 
-  const isAdmin = currentProfile?.role === "admin";
+  const isAdmin = currentProfile?.role?.toLowerCase() === "admin";
   const clientService: any = existing.client_service;
   const client = Array.isArray(clientService?.client) ? clientService.client[0] : clientService?.client;
   const isAuthorized = isAdmin || (client && (client.assigned_salesperson === user.id || client.created_by === user.id));
@@ -288,7 +288,7 @@ export async function removeVendorAssignmentAction(assignmentId: string): Promis
     .eq("id", user.id)
     .single();
 
-  const isAdmin = currentProfile?.role === "admin";
+  const isAdmin = currentProfile?.role?.toLowerCase() === "admin";
   const clientService: any = existing.client_service;
   const client = Array.isArray(clientService?.client) ? clientService.client[0] : clientService?.client;
   const isAuthorized = isAdmin || (client && (client.assigned_salesperson === user.id || client.created_by === user.id));
