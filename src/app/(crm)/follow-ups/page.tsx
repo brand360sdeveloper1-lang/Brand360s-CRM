@@ -78,6 +78,7 @@ export default function FollowupsPage() {
 
   const { success, error: toastError } = useToast();
   const requestIdRef = useRef(0);
+  const inFlightRef = useRef(false);
 
   // Load user profile
   useEffect(() => {
@@ -90,6 +91,8 @@ export default function FollowupsPage() {
   }, []);
 
   const loadData = useCallback(async () => {
+    if (inFlightRef.current) return;
+    inFlightRef.current = true;
     const currentReqId = ++requestIdRef.current;
     setIsLoading(true);
     setErrorMessage(null);
@@ -108,6 +111,7 @@ export default function FollowupsPage() {
         setErrorMessage(err.message || "Failed to load follow-up tasks.");
       }
     } finally {
+      inFlightRef.current = false;
       if (currentReqId === requestIdRef.current) {
         setIsLoading(false);
       }
@@ -163,8 +167,40 @@ export default function FollowupsPage() {
   // Active follow-ups in My Follow-ups / All Follow-ups:
   // Includes all follow-ups with logged activity, or created for clients
   const activeFollowups = useMemo(() => {
-    return followups.filter((f: any) => f.hasActivityLogged || f.clientId);
-  }, [followups]);
+    const list: FollowupItem[] = [...followups];
+    unconvertedLeads.forEach((l: any) => {
+      if (l.hasActivityLogged && !list.some((f) => f.id === l.id)) {
+        list.push({
+          id: l.id,
+          clientId: "",
+          companyName: l.companyName,
+          clientCode: "Lead",
+          contactPerson: l.contactPerson || "-",
+          phone: l.phone || "-",
+          assignedToName: l.assignedSalespersonName || "Assigned Staff",
+          assignedToId: l.assignedSalespersonId || "",
+          title: l.title || `Follow-up: ${l.companyName}`,
+          followUpType: l.nextFollowupType || l.followUpType || "General",
+          type: l.nextFollowupType || l.followUpType || "General",
+          dueDate: l.nextFollowupDate || l.dueDate,
+          dueTime: l.dueTime || null,
+          priority: l.priority || "Medium",
+          status: l.status || "Pending",
+          notes: l.notes,
+          description: l.notes,
+          completionNotes: l.completionNotes || null,
+          completedAt: null,
+          completedByName: null,
+          reminderSetting: "none",
+          contactMethod: "Phone",
+          isOverdue: l.isOverdue || false,
+          overdueDays: l.overdueDays || 0,
+          hasActivityLogged: true,
+        });
+      }
+    });
+    return list;
+  }, [followups, unconvertedLeads]);
 
   const totalCount = activeFollowups.length;
   const myCount = activeFollowups.filter((f) => f.assignedToId === currentUserId).length;

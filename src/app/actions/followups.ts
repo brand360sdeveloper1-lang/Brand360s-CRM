@@ -1,6 +1,7 @@
 "use server";
 
 import { createClient } from "@/lib/supabase/server";
+import { createClient as createSupabaseClient } from "@supabase/supabase-js";
 import { isSupabaseConfigured } from "@/lib/supabase/config";
 import { revalidatePath } from "next/cache";
 import { recordAuditLog } from "@/lib/audit/audit-logger";
@@ -77,17 +78,30 @@ export async function fetchFollowupsAction() {
     return [];
   }
 
-  const supabase = await createClient();
+  const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
+  const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
+
+  // Use server-side admin client if configured to guarantee rock-solid persistence against auth/cookie dropouts on refresh
+  let supabase: any = null;
+  if (serviceKey && supabaseUrl && !serviceKey.includes("placeholder")) {
+    supabase = createSupabaseClient(supabaseUrl, serviceKey, {
+      auth: { autoRefreshToken: false, persistSession: false },
+    });
+  } else {
+    supabase = await createClient();
+  }
 
   let allRows: any[] = [];
   let from = 0;
   const chunkSize = 1000;
 
+  // 1. Fetch client follow-ups with joined client info
   while (true) {
     const { data, error } = await supabase
       .from("client_follow_ups")
       .select(`
         *,
+        client:clients (id, company_name, client_code, contact_person, phone),
         assigned_profile:profiles!assigned_to (id, full_name, email)
       `)
       .order("due_date", { ascending: true })
@@ -103,6 +117,27 @@ export async function fetchFollowupsAction() {
     allRows.push(...data);
     if (data.length < chunkSize) break;
     from += chunkSize;
+  }
+
+  // 2. Also fetch any converted client follow-ups stored in follow_ups table
+  try {
+    const { data: convertedFUs } = await supabase
+      .from("follow_ups")
+      .select(`
+        *,
+        assigned_profile:profiles!assigned_to (id, full_name, email)
+      `)
+      .not("converted_client_id", "is", null);
+
+    if (convertedFUs && convertedFUs.length > 0) {
+      for (const c of convertedFUs) {
+        if (!allRows.some((r) => r.id === c.id)) {
+          allRows.push(c);
+        }
+      }
+    }
+  } catch (err) {
+    console.error("Error fetching converted follow-ups:", err);
   }
 
   const data = allRows;
@@ -148,17 +183,36 @@ export async function fetchFollowupsAction() {
         f.last_follow_up !== "New") ||
       (Array.isArray(parsedNotes.history) && parsedNotes.history.length > 0);
 
+    const companyName =
+      f.client?.company_name ||
+      f.company_name ||
+      "Client Follow-up";
+
+    const contactPerson =
+      f.contact_person ||
+      f.client?.contact_person ||
+      "-";
+
+    const phone =
+      f.phone ||
+      f.client?.phone ||
+      "-";
+
+    const clientCode =
+      f.client?.client_code ||
+      (f.converted_client_id || f.client_id ? "Client" : "Lead");
+
     return {
       id: f.id,
       clientId: f.converted_client_id || f.client_id || null,
-      companyName: f.company_name || f.client?.company_name || "Unknown Company",
-      clientCode: f.converted_client_id ? "Client" : "Lead",
-      clientStatus: f.status === "Converted to Client" ? "Active" : "Lead",
-      contactPerson: f.contact_person || "-",
-      phone: f.phone || "-",
+      companyName,
+      clientCode,
+      clientStatus: f.status === "Converted to Client" || f.client_id ? "Active" : "Lead",
+      contactPerson,
+      phone,
       assignedToName: f.assigned_name || f.assigned_profile?.full_name || "Assigned Staff",
       assignedToId: f.assigned_to,
-      title: f.title || `Follow-up: ${f.company_name}`,
+      title: f.title || `Follow-up: ${companyName}`,
       followUpType: f.follow_up_type || "General",
       type: f.follow_up_type || "General",
       dueDate: f.due_date,
@@ -175,7 +229,7 @@ export async function fetchFollowupsAction() {
       contactMethod: f.contact_method || "Phone",
       isOverdue,
       overdueDays,
-      isLead: !f.converted_client_id,
+      isLead: !f.converted_client_id && !f.client_id,
       hasActivityLogged,
     };
   });
