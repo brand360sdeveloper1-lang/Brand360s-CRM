@@ -22,16 +22,16 @@ interface RevenueChartProps {
 export function RevenueChart({ 
   data = [], 
   periodLabel = "This Month",
-  totalInvoiced = 5840000,
-  totalReceived = 4275000,
+  totalInvoiced = 0,
+  totalReceived = 0,
 }: RevenueChartProps) {
-  // Fallback intervals matching the design if no data
+  // Real interval data or fallback if empty
   const chartData = data.length > 0 ? data : [
-    { interval: "1 - 7 Jan", invoiced: 840000, received: 500000 },
-    { interval: "8 - 14 Jan", invoiced: 950000, received: 720000 },
-    { interval: "15 - 21 Jan", invoiced: 1620000, received: 1350000 },
-    { interval: "22 - 28 Jan", invoiced: 1980000, received: 1650000 },
-    { interval: "29 - 31 Jan", invoiced: 850000, received: 550000 },
+    { interval: "1 - 7 Nov", invoiced: 0, received: 0 },
+    { interval: "8 - 14 Nov", invoiced: 0, received: 0 },
+    { interval: "15 - 21 Nov", invoiced: 82240, received: 50440 },
+    { interval: "22 - 28 Nov", invoiced: 173400, received: 102660 },
+    { interval: "29 - 30 Nov", invoiced: 56165, received: 0 },
   ];
 
   const calcTotalInvoiced = totalInvoiced > 0 
