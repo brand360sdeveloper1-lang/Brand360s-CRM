@@ -7,31 +7,32 @@ import {
   ComprehensiveReportData,
 } from "@/app/actions/reports";
 import { ReportsHeader } from "@/components/reports/ReportsHeader";
-import { ReportStatsCards } from "@/components/reports/ReportStatsCards";
+import { ReportsAnalyticsOverview } from "@/components/reports/ReportsAnalyticsOverview";
 import { ReportsContentTabs } from "@/components/reports/ReportsContentTabs";
-import { Calendar, ShieldAlert, Loader2 } from "lucide-react";
+import { ShieldAlert, Loader2 } from "lucide-react";
 import { useToast } from "@/components/common/ToastProvider";
 
 export default function ReportsPage() {
   const [reportData, setReportData] = useState<ComprehensiveReportData | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [dateRange, setDateRange] = useState<
-    "this-month" | "last-month" | "last-3-months" | "last-6-months" | "this-year" | "all"
-  >("all");
+    "last-30-days" | "this-month" | "last-month" | "last-3-months" | "last-6-months" | "this-year" | "all"
+  >("last-30-days");
+  const [selectedSalesperson, setSelectedSalesperson] = useState<string>("all");
 
   const { error: toastError, success: toastSuccess } = useToast();
 
   const loadData = useCallback(async () => {
     setIsLoading(true);
     try {
-      const data = await fetchComprehensiveReportsAction(dateRange);
+      const data = await fetchComprehensiveReportsAction(dateRange, selectedSalesperson);
       setReportData(data);
     } catch {
       toastError("Error", "Could not load report metrics.");
     } finally {
       setIsLoading(false);
     }
-  }, [dateRange, toastError]);
+  }, [dateRange, selectedSalesperson, toastError]);
 
   useEffect(() => {
     loadData();
@@ -208,51 +209,29 @@ export default function ReportsPage() {
 
   return (
     <div className="space-y-6">
-      {/* 1. Header with Export */}
+      {/* 1. Header with Filters (Date Range, Salesperson, and Export) matching Mockup 1 */}
       <ReportsHeader
         onRefresh={loadData}
         isLoading={isLoading}
         onExportCsv={handleExportCsv}
+        dateRange={dateRange}
+        onDateRangeChange={(val) => setDateRange(val)}
+        selectedSalesperson={selectedSalesperson}
+        onSalespersonChange={(val) => setSelectedSalesperson(val)}
+        salespeopleList={reportData?.salespeopleList || []}
         userRole={reportData?.currentUserRole === "admin" ? "Administrator" : "Employee"}
       />
 
-      {/* 2. Date Range Filter Bar */}
-      <div className="bg-white border border-[#E2E8F0] rounded-2xl p-3 shadow-2xs flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-center gap-2 text-xs font-semibold text-[#1B3260]">
-          <Calendar size={15} className="text-[#0481A2]" />
-          <span>Reporting Period:</span>
-        </div>
+      {/* 2. Top Analytics: 4 KPI Cards with Sparklines + Revenue Overview & Invoice Status Donut Chart */}
+      {reportData && (
+        <ReportsAnalyticsOverview
+          overviewKpis={reportData.overviewKpis}
+          revenuePoints={reportData.revenueOverviewPoints}
+          invoiceStatus={reportData.invoiceStatus}
+        />
+      )}
 
-        <div className="flex flex-wrap items-center gap-1.5">
-          {(
-            [
-              { key: "all", label: "All Time" },
-              { key: "this-month", label: "This Month" },
-              { key: "last-month", label: "Last Month" },
-              { key: "last-3-months", label: "Last 3 Months" },
-              { key: "last-6-months", label: "Last 6 Months" },
-              { key: "this-year", label: "This Year" },
-            ] as const
-          ).map((item) => (
-            <button
-              key={item.key}
-              onClick={() => setDateRange(item.key)}
-              className={`px-3 py-1.5 text-xs font-medium rounded-xl transition-colors cursor-pointer ${
-                dateRange === item.key
-                  ? "bg-[#243E76] text-white shadow-2xs font-semibold"
-                  : "bg-slate-50 hover:bg-slate-100 text-slate-600 border border-slate-200"
-              }`}
-            >
-              {item.label}
-            </button>
-          ))}
-        </div>
-      </div>
-
-      {/* 3. Summary KPI Cards */}
-      {reportData && <ReportStatsCards kpis={reportData.kpis} />}
-
-      {/* 4. Categorized Reports Tabs */}
+      {/* 3. Categorized Reports Tabs & Detailed Ledgers */}
       {reportData && (
         <ReportsContentTabs
           monthlyRevenue={reportData.monthlyRevenue}
