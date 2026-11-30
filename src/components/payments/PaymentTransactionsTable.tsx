@@ -32,10 +32,9 @@ export function PaymentTransactionsTable({
             <tr className="bg-[#243E76] text-white font-semibold text-xs sm:text-[13px] tracking-wide">
               <th className="py-3 px-2 w-10 text-center font-semibold">No.</th>
               <th className="py-3 px-2.5 min-w-[130px] text-center font-semibold">Client</th>
-              <th className="py-3 px-2 text-center font-semibold whitespace-nowrap">Amount</th>
-              <th className="py-3 px-2 text-center min-w-[145px] font-semibold whitespace-nowrap">Allocation</th>
+              <th className="py-3 px-2.5 text-center min-w-[155px] font-semibold whitespace-nowrap">Amount / Allocation</th>
               <th className="py-3 px-2.5 min-w-[140px] text-center font-semibold whitespace-nowrap">Linked Invoice(s)</th>
-              <th className="py-3 px-2 text-center font-semibold whitespace-nowrap">Date</th>
+              <th className="py-3 px-2.5 min-w-[175px] text-center font-semibold whitespace-nowrap">Invoice Payment Status</th>
               <th className="py-3 px-2 text-center font-semibold whitespace-nowrap">Method</th>
               <th className="py-3 px-2 text-center font-semibold whitespace-nowrap">Reference / UTR</th>
               <th className="py-3 px-2.5 text-center font-semibold leading-tight">
@@ -82,17 +81,18 @@ export function PaymentTransactionsTable({
                         <span className="text-[11px] font-mono text-slate-400 font-normal mt-0.5">
                           {p.clientCode}
                         </span>
+                        <span className="inline-flex items-center w-fit px-2 py-0.5 rounded-md text-[10px] font-medium bg-slate-100 text-slate-600 border border-slate-200 mt-1">
+                          {p.paymentDate}
+                        </span>
                       </div>
                     </td>
 
-                    {/* Amount */}
-                    <td className="py-2.5 px-2 text-right font-extrabold text-slate-900 font-sans font-number whitespace-nowrap align-middle">
-                      {formatINR(p.amount)}
-                    </td>
-
-                    {/* Allocation Column: Display status badge for Fully Allocated, or action button directly for Unallocated / Partially Allocated */}
-                    <td className="py-2.5 px-2 text-center whitespace-nowrap align-middle">
-                      <div className="flex items-center justify-center min-w-[140px]">
+                    {/* Amount / Allocation */}
+                    <td className="py-2.5 px-2.5 text-center whitespace-nowrap align-middle">
+                      <div className="flex flex-col items-center justify-center gap-1.5 min-w-[140px]">
+                        <span className="font-extrabold text-slate-900 font-sans font-number text-sm">
+                          {formatINR(p.amount)}
+                        </span>
                         {(() => {
                           const paymentAmount = Math.round((Number(p.amount) || 0) * 100) / 100;
                           const totalAllocated = Math.round((Number(p.totalAllocated) || 0) * 100) / 100;
@@ -182,9 +182,86 @@ export function PaymentTransactionsTable({
                       )}
                     </td>
 
-                    {/* Date */}
-                    <td className="py-2.5 px-2 text-slate-600 font-medium whitespace-nowrap align-middle">
-                      {p.paymentDate}
+                    {/* Invoice Payment Status */}
+                    <td className="py-2.5 px-2.5 align-middle">
+                      {linkedAllocations.length === 0 ? (
+                        <span className="text-slate-400 text-xs">-</span>
+                      ) : (
+                        <div className="flex flex-col gap-2 py-1 min-w-[165px] max-w-[190px]">
+                          {linkedAllocations.map((alloc: any) => {
+                            const progress = alloc.invoiceProgress || {
+                              invoiceTotal: Number(alloc.invoice?.total_amount) || 0,
+                              paidAmount: Number(alloc.invoice?.amount_paid) || 0,
+                              remainingBalance: Math.max(
+                                0,
+                                (Number(alloc.invoice?.total_amount) || 0) -
+                                  (Number(alloc.invoice?.amount_paid) || 0)
+                              ),
+                              percentage: 0,
+                              paymentStatus: "Unpaid",
+                            };
+                            const status = progress.paymentStatus as
+                              | "Unpaid"
+                              | "Partially Paid"
+                              | "Paid"
+                              | "Overpaid";
+                            const badgeClasses =
+                              status === "Paid"
+                                ? "bg-emerald-50 text-emerald-700 border-emerald-200"
+                                : status === "Partially Paid"
+                                  ? "bg-amber-50 text-amber-700 border-amber-200"
+                                  : status === "Overpaid"
+                                    ? "bg-purple-50 text-purple-700 border-purple-200"
+                                    : "bg-rose-50 text-rose-700 border-rose-200";
+                            const barClasses =
+                              status === "Paid"
+                                ? "bg-emerald-500"
+                                : status === "Partially Paid"
+                                  ? "bg-amber-500"
+                                  : status === "Overpaid"
+                                    ? "bg-purple-500"
+                                    : "bg-rose-400";
+                            const barWidth = Math.min(100, Math.max(0, progress.percentage));
+                            const invNumber =
+                              alloc.invoice?.invoice_number ||
+                              alloc.invoice_number ||
+                              "Invoice";
+
+                            return (
+                              <div
+                                key={`${alloc.id}-progress`}
+                                className="rounded-lg border border-slate-200 bg-slate-50/70 px-2.5 py-2 text-[10px] leading-tight space-y-1"
+                              >
+                                <div className="flex items-center justify-between gap-1.5">
+                                  <span
+                                    className={`inline-flex items-center px-1.5 py-0.5 rounded font-semibold border ${badgeClasses}`}
+                                  >
+                                    {status}
+                                  </span>
+                                  {linkedAllocations.length > 1 && (
+                                    <span className="font-mono text-[9px] text-slate-500 truncate">
+                                      {invNumber}
+                                    </span>
+                                  )}
+                                </div>
+                                <div className="font-semibold text-slate-800 font-sans">
+                                  {formatINR(progress.paidAmount)} / {formatINR(progress.invoiceTotal)}
+                                </div>
+                                <div className="w-full h-1.5 bg-slate-200 rounded-full overflow-hidden">
+                                  <div
+                                    className={`h-full rounded-full transition-all ${barClasses}`}
+                                    style={{ width: `${barWidth}%` }}
+                                  />
+                                </div>
+                                <div className="flex items-center justify-between text-[9px] text-slate-500">
+                                  <span>{progress.percentage.toFixed(2)}% received</span>
+                                  <span>{formatINR(progress.remainingBalance)} remaining</span>
+                                </div>
+                              </div>
+                            );
+                          })}
+                        </div>
+                      )}
                     </td>
 
                     {/* Method */}

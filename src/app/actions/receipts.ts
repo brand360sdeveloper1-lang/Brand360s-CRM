@@ -28,6 +28,7 @@ export interface PaymentReceiptDetails {
   paymentMethod: string;
   transactionRef?: string | null;
   notes?: string | null;
+  allocationSnapshots?: ReceiptAllocationSnapshot[];
   generatedAt: string;
   client: {
     id: string;
@@ -67,6 +68,135 @@ export interface PaymentReceiptDetails {
  * Generate or retrieve a payment receipt for a given payment.
  * Safe & idempotent: will not create duplicate receipts.
  */
+export interface ReceiptAllocationSnapshot {
+  allocationId: string;
+  invoiceId: string;
+  invoiceNumber: string;
+  invoiceTotal: number;
+  previouslyPaid: number;
+  currentPayment: number;
+  totalPaid: number;
+  remainingBalance: number;
+  invoiceStatus: "UNPAID" | "PARTIALLY PAID" | "PAID IN FULL" | "OVERPAID";
+}
+
+const VALID_RECEIPT_PAYMENT_STATUSES = new Set(["verified", "completed", "received", "approved"]);
+
+async function computeReceiptAllocationSnapshots(
+  dbClient: any,
+  paymentId: string
+): Promise<ReceiptAllocationSnapshot[]> {
+  if (!paymentId) return [];
+
+  const { data: targetPayment } = await dbClient
+    .from("payments")
+    .select("id, payment_date, created_at, status")
+    .eq("id", paymentId)
+    .maybeSingle();
+
+  if (!targetPayment) return [];
+
+  const { data: targetAllocations } = await dbClient
+    .from("invoice_payment_allocations")
+    .select(`
+      id,
+      invoice_id,
+      allocated_amount,
+      created_at,
+      invoice:invoices!invoice_id (
+        id,
+        invoice_number,
+        total_amount
+      )
+    `)
+    .eq("payment_id", paymentId)
+    .order("created_at", { ascending: true });
+
+  if (!targetAllocations || targetAllocations.length === 0) return [];
+
+  const snapshots: ReceiptAllocationSnapshot[] = [];
+
+  for (const alloc of targetAllocations) {
+    const inv: any = Array.isArray(alloc.invoice) ? alloc.invoice[0] : alloc.invoice;
+    const invoiceId = inv?.id || alloc.invoice_id;
+    if (!invoiceId) continue;
+
+    const invoiceTotal = Math.round((Number(inv?.total_amount) || 0) * 100) / 100;
+    const currentPayment = Math.round((Number(alloc.allocated_amount) || 0) * 100) / 100;
+
+    const { data: allInvoiceAllocs } = await dbClient
+      .from("invoice_payment_allocations")
+      .select(`
+        id,
+        payment_id,
+        allocated_amount,
+        created_at,
+        payment:payments!payment_id (
+          id,
+          payment_date,
+          created_at,
+          status
+        )
+      `)
+      .eq("invoice_id", invoiceId);
+
+    const validAllocs = (allInvoiceAllocs || [])
+      .map((a: any) => {
+        const p: any = Array.isArray(a.payment) ? a.payment[0] : a.payment;
+        return {
+          id: a.id,
+          paymentId: a.payment_id,
+          allocatedAmount: Math.round((Number(a.allocated_amount) || 0) * 100) / 100,
+          paymentDate: String(p?.payment_date || ""),
+          paymentCreatedAt: String(p?.created_at || a.created_at || ""),
+          status: String(p?.status || "").trim().toLowerCase(),
+        };
+      })
+      .filter((a: any) => VALID_RECEIPT_PAYMENT_STATUSES.has(a.status) || a.paymentId === paymentId)
+      .sort((a: any, b: any) => {
+        if (a.paymentDate !== b.paymentDate) return a.paymentDate.localeCompare(b.paymentDate);
+        if (a.paymentCreatedAt !== b.paymentCreatedAt) {
+          return a.paymentCreatedAt.localeCompare(b.paymentCreatedAt);
+        }
+        return String(a.id).localeCompare(String(b.id));
+      });
+
+    let previouslyPaid = 0;
+    for (const a of validAllocs) {
+      if (a.id === alloc.id) break;
+      previouslyPaid = Math.round((previouslyPaid + a.allocatedAmount) * 100) / 100;
+    }
+
+    const totalPaid = Math.round((previouslyPaid + currentPayment) * 100) / 100;
+    const remainingBalance = Math.max(0, Math.round((invoiceTotal - totalPaid) * 100) / 100);
+
+    let invoiceStatus: ReceiptAllocationSnapshot["invoiceStatus"] = "UNPAID";
+    if (totalPaid <= 0.009) {
+      invoiceStatus = "UNPAID";
+    } else if (totalPaid > invoiceTotal + 0.009) {
+      invoiceStatus = "OVERPAID";
+    } else if (Math.abs(totalPaid - invoiceTotal) <= 0.009) {
+      invoiceStatus = "PAID IN FULL";
+    } else {
+      invoiceStatus = "PARTIALLY PAID";
+    }
+
+    snapshots.push({
+      allocationId: alloc.id,
+      invoiceId,
+      invoiceNumber: inv?.invoice_number || "Invoice",
+      invoiceTotal,
+      previouslyPaid,
+      currentPayment,
+      totalPaid,
+      remainingBalance,
+      invoiceStatus,
+    });
+  }
+
+  return snapshots;
+}
+
 export async function generatePaymentReceiptAction(params: {
   paymentId: string;
   installmentId?: string;
@@ -350,11 +480,19 @@ export async function fetchPaymentReceiptDetailsAction(receiptIdOrPaymentId: str
     return { success: false, error: result.error?.message || "Payment receipt not found." };
   }
 
-  const r = result.data;
+  const r: any = result.data;
   const client: any = Array.isArray(r.client) ? r.client[0] : r.client;
   const payment: any = Array.isArray(r.payment) ? r.payment[0] : r.payment;
   const installment: any = Array.isArray(r.installment) ? r.installment[0] : r.installment;
   const invoice: any = Array.isArray(r.invoice) ? r.invoice[0] : r.invoice;
+
+  const storedSnapshots: ReceiptAllocationSnapshot[] | null =
+    Array.isArray(r.allocation_snapshots) && r.allocation_snapshots.length > 0
+      ? r.allocation_snapshots
+      : null;
+
+  const allocationSnapshots =
+    storedSnapshots ?? (await computeReceiptAllocationSnapshots(dbClient, r.payment_id || payment?.id));
 
   return {
     success: true,
@@ -367,6 +505,7 @@ export async function fetchPaymentReceiptDetailsAction(receiptIdOrPaymentId: str
       transactionRef: r.transaction_reference,
       notes: r.notes,
       generatedAt: r.generated_at,
+      allocationSnapshots,
       client: {
         id: client?.id,
         companyName: client?.company_name || "Unknown Company",

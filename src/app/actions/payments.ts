@@ -92,9 +92,57 @@ export async function fetchPaymentsAction() {
     return [];
   }
 
+  const VALID_PAYMENT_STATUSES = new Set(["verified", "completed", "received", "approved"]);
+  const invoicePaidMap = new Map<string, number>();
+
+  for (const p of payments || []) {
+    const status = String(p.status || "").trim().toLowerCase();
+    if (!VALID_PAYMENT_STATUSES.has(status)) continue;
+    for (const a of p.allocations || []) {
+      const invObj = Array.isArray(a.invoice) ? a.invoice[0] : a.invoice;
+      const invId = invObj?.id || a.invoice_id;
+      if (!invId) continue;
+      const amt = Number(a.allocated_amount) || 0;
+      invoicePaidMap.set(invId, Math.round(((invoicePaidMap.get(invId) || 0) + amt) * 100) / 100);
+    }
+  }
+
   return (payments || []).map((p: any) => {
     const totalAmount = Math.round((Number(p.amount) || 0) * 100) / 100;
-    const allocations = p.allocations || [];
+    const allocations = (p.allocations || []).map((a: any) => {
+      const invId = a.invoice?.id || a.invoice_id;
+      const invoiceTotal = Math.round((Number(a.invoice?.total_amount) || 0) * 100) / 100;
+      const paidAmount = invId ? invoicePaidMap.get(invId) || 0 : 0;
+      const remainingBalance = Math.max(0, Math.round((invoiceTotal - paidAmount) * 100) / 100);
+      const percentage =
+        invoiceTotal > 0
+          ? Math.round((paidAmount / invoiceTotal) * 100 * 100) / 100
+          : paidAmount > 0
+            ? 100
+            : 0;
+
+      let paymentStatus: "Unpaid" | "Partially Paid" | "Paid" | "Overpaid" = "Unpaid";
+      if (paidAmount <= 0.009) {
+        paymentStatus = "Unpaid";
+      } else if (paidAmount > invoiceTotal + 0.009) {
+        paymentStatus = "Overpaid";
+      } else if (Math.abs(paidAmount - invoiceTotal) <= 0.009) {
+        paymentStatus = "Paid";
+      } else {
+        paymentStatus = "Partially Paid";
+      }
+
+      return {
+        ...a,
+        invoiceProgress: {
+          invoiceTotal,
+          paidAmount,
+          remainingBalance,
+          percentage,
+          paymentStatus,
+        },
+      };
+    });
     const totalAllocated = Math.round(
       allocations.reduce(
         (sum: number, a: any) => sum + (Number(a.allocated_amount) || 0),
