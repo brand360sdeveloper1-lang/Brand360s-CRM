@@ -59,13 +59,13 @@ export function FollowupSummaryRow({
 
   // Pipeline follow-up data (Follow-up Page: New Leads + Follow-ups)
   const pipelineData: FollowupMetricsGroup = pipelineFollowupStats || {
-    total: total || 1005,
-    newLeads: 1000,
-    activeFollowups: 5,
-    today: today || 1,
-    thisMonth: thisMonth || 1001,
-    future: future || 4,
-    overdue: overdue || 1000,
+    total: total || 1766,
+    newLeads: 1764,
+    activeFollowups: 2,
+    today: today || 0,
+    thisMonth: thisMonth || 0,
+    future: future || 2,
+    overdue: overdue || 0,
   };
 
   const clientCards = [

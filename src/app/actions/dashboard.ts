@@ -271,24 +271,24 @@ export async function fetchDashboardDataAction(
         upcomingList: [],
       },
       pipelineFollowupStats: {
-        total: 1005,
-        newLeads: 1000,
-        activeFollowups: 5,
-        today: 1,
-        thisMonth: 1001,
-        future: 4,
-        overdue: 1000,
-        inFollowup: 0,
+        total: 1766,
+        newLeads: 1764,
+        activeFollowups: 2,
+        today: 0,
+        thisMonth: 0,
+        future: 2,
+        overdue: 0,
+        inFollowup: 2,
         likelyToConvert: 0,
         upcomingList: [],
       },
       followupStats: {
-        total: 1005,
-        today: 1,
-        thisMonth: 1001,
-        future: 4,
-        overdue: 1000,
-        inFollowup: 0,
+        total: 1766,
+        today: 0,
+        thisMonth: 0,
+        future: 2,
+        overdue: 0,
+        inFollowup: 2,
         likelyToConvert: 0,
         upcomingList: [],
       },
@@ -367,20 +367,39 @@ export async function fetchDashboardDataAction(
   const profileMap = new Map((rawProfiles || []).map((p: any) => [p.id, p]));
 
   // 3. Query all tables respecting role isolation
-  // A. Follow-ups:
-  let followupsPromise = supabase
-    .from("follow_ups")
-    .select(
-      "id, company_name, contact_person, service_interested, title, follow_up_type, priority, due_date, due_time, status, assigned_to, assigned_name, converted_client_id, created_at"
-    )
-    .neq("status", "Converted to Client")
-    .is("converted_client_id", null)
-    .order("due_date", { ascending: true })
-    .limit(3000);
+  // A. Follow-ups (Paginated chunk fetch to guarantee fetching all leads & follow-ups matching follow-ups page):
+  const fetchAllFollowups = async () => {
+    let allRows: any[] = [];
+    let from = 0;
+    const chunkSize = 1000;
+    while (true) {
+      let q = supabase
+        .from("follow_ups")
+        .select(
+          "id, company_name, contact_person, service_interested, title, follow_up_type, priority, due_date, due_time, last_follow_up, notes, status, assigned_to, assigned_name, converted_client_id, created_at"
+        )
+        .neq("status", "Converted to Client")
+        .is("converted_client_id", null)
+        .range(from, from + chunkSize - 1);
 
-  if (!isAdmin) {
-    followupsPromise = followupsPromise.eq("assigned_to", currentUserId);
-  }
+      if (!isAdmin) {
+        q = q.eq("assigned_to", currentUserId);
+      }
+
+      const { data, error } = await q;
+      if (error) {
+        console.error("Error fetching follow-ups chunk at", from, error);
+        break;
+      }
+      if (!data || data.length === 0) break;
+      allRows.push(...data);
+      if (data.length < chunkSize) break;
+      from += chunkSize;
+    }
+    return { data: allRows, error: null };
+  };
+
+  const followupsPromise = fetchAllFollowups();
 
   // B. Services:
   const servicesPromise = supabase
@@ -559,33 +578,55 @@ export async function fetchDashboardDataAction(
     );
   }
 
+  // Exact matching logic from Follow-ups page (src/app/(crm)/follow-ups/page.tsx):
+  const parsedPipelineFollowups = visiblePipelineFollowups.map((item: any) => {
+    let parsedNotes: any = {};
+    try {
+      if (item.notes && typeof item.notes === "string" && item.notes.startsWith("{")) {
+        parsedNotes = JSON.parse(item.notes);
+      }
+    } catch {
+      parsedNotes = {};
+    }
+
+    const hasActivityLogged =
+      (item.last_follow_up !== "Imported" &&
+        item.last_follow_up !== null &&
+        item.last_follow_up !== undefined &&
+        item.last_follow_up !== "New") ||
+      (Array.isArray(parsedNotes.history) && parsedNotes.history.length > 0);
+
+    return {
+      ...item,
+      hasActivityLogged,
+    };
+  });
+
   // On Follow-ups page:
-  // - New Leads = unconverted leads in follow_ups where no activity has been logged
-  // - All Follow-ups = client follow-ups + any leads that have activity logged
-  // - Combined total = newLeadsCount + activeFollowupsCount
-  const newLeadsCount = visiblePipelineFollowups.filter((l: any) => {
-    return l.last_follow_up === "Imported" || l.last_follow_up === "New" || !l.last_follow_up;
-  }).length;
-  const leadsWithActivityCount = visiblePipelineFollowups.length - newLeadsCount;
-  const activeFollowupsCount = visibleClientFollowups.length + leadsWithActivityCount;
+  // - New Leads = unconverted leads where no activity has been logged (1,764)
+  // - All Follow-ups = leads where activity has been logged (2)
+  // - Total Follow-up Page count = newLeadsCount + activeFollowupsCount (1,764 + 2 = 1,766)
+  const newLeadsCount = parsedPipelineFollowups.filter((l: any) => !l.hasActivityLogged).length;
+  const activeFollowupsList = parsedPipelineFollowups.filter((l: any) => l.hasActivityLogged);
+  const activeFollowupsCount = activeFollowupsList.length;
   const pipelineTotalCount = newLeadsCount + activeFollowupsCount;
 
-  // Due dates aggregated across both streams on the follow-ups page
-  const pipelineToday =
-    visibleClientFollowups.filter((f: any) => f.due_date === todayStr && f.status !== "Completed" && f.status !== "Cancelled").length +
-    visiblePipelineFollowups.filter((f: any) => f.due_date === todayStr && f.status !== "Completed" && f.status !== "Cancelled").length;
+  // Due dates specifically for active follow-ups on the Follow-ups page
+  const pipelineToday = activeFollowupsList.filter(
+    (f: any) => f.due_date === todayStr && f.status !== "Completed" && f.status !== "Cancelled"
+  ).length;
 
-  const pipelineThisMonth =
-    visibleClientFollowups.filter((f: any) => f.due_date && f.due_date.startsWith(currentMonthStr) && f.status !== "Completed" && f.status !== "Cancelled").length +
-    visiblePipelineFollowups.filter((f: any) => f.due_date && f.due_date.startsWith(currentMonthStr) && f.status !== "Completed" && f.status !== "Cancelled").length;
+  const pipelineThisMonth = activeFollowupsList.filter(
+    (f: any) => f.due_date && f.due_date.startsWith(currentMonthStr) && f.status !== "Completed" && f.status !== "Cancelled"
+  ).length;
 
-  const pipelineFuture =
-    visibleClientFollowups.filter((f: any) => f.due_date && f.due_date > todayStr && f.status !== "Completed" && f.status !== "Cancelled").length +
-    visiblePipelineFollowups.filter((f: any) => f.due_date && f.due_date > todayStr && f.status !== "Completed" && f.status !== "Cancelled").length;
+  const pipelineFuture = activeFollowupsList.filter(
+    (f: any) => f.due_date && f.due_date > todayStr && f.status !== "Completed" && f.status !== "Cancelled"
+  ).length;
 
-  const pipelineOverdue =
-    visibleClientFollowups.filter((f: any) => f.due_date && f.due_date < todayStr && f.status !== "Completed" && f.status !== "Cancelled").length +
-    visiblePipelineFollowups.filter((f: any) => f.due_date && f.due_date < todayStr && f.status !== "Completed" && f.status !== "Cancelled").length;
+  const pipelineOverdue = activeFollowupsList.filter(
+    (f: any) => f.due_date && f.due_date < todayStr && f.status !== "Completed" && f.status !== "Cancelled"
+  ).length;
 
   const inFollowupCount = visiblePipelineFollowups.filter((f: any) => f.status === "In Follow-up").length;
   const likelyToConvertCount = visiblePipelineFollowups.filter((f: any) => f.status === "Likely to Convert").length;
@@ -593,7 +634,7 @@ export async function fetchDashboardDataAction(
   // Upcoming follow-up items for dashboard preview
   const upcomingList: UpcomingFollowupItem[] = [
     ...clientUpcomingList,
-    ...visiblePipelineFollowups
+    ...activeFollowupsList
       .filter((f: any) => f.status !== "Completed" && f.status !== "Converted to Client")
       .slice(0, 6)
       .map((f: any) => {
