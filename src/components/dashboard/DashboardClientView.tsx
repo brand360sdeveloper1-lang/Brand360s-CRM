@@ -4,9 +4,9 @@ import { useState, useTransition } from "react";
 import { DashboardHeader } from "@/components/dashboard/DashboardHeader";
 import { DashboardKpiRow } from "@/components/dashboard/DashboardKpiRow";
 import { FollowupSummaryRow } from "@/components/dashboard/FollowupSummaryRow";
-import { ServiceDeadlinesCard } from "@/components/dashboard/ServiceDeadlinesCard";
-import { RevenueChart } from "@/components/dashboard/RevenueChart";
+import { SalesServiceAnalyticsCard } from "@/components/dashboard/SalesServiceAnalyticsCard";
 import { ServiceStatusChart } from "@/components/dashboard/ServiceStatusChart";
+import { RecentActivityCard } from "@/components/dashboard/RecentActivityCard";
 import { TasksAlerts } from "@/components/dashboard/TasksAlerts";
 import { DashboardData, DashboardPeriod, fetchDashboardDataAction } from "@/app/actions/dashboard";
 
@@ -54,7 +54,7 @@ export function DashboardClientView({
         isLoading={isPending}
       />
 
-      {/* 2. Top Primary Financial & Service KPIs (Total Clients, Active Services, Monthly Completed, Total Amount, Payment Received, Payment Due) */}
+      {/* 2. Top Primary Financial & Service KPIs (Scoped to user or whole team for admin) */}
       <DashboardKpiRow
         totalClients={data.kpis.totalClients}
         totalClientsChange={data.kpis.totalClientsChange}
@@ -67,7 +67,7 @@ export function DashboardClientView({
         paymentDue={data.financials?.paymentDue ?? data.financials?.totalOutstanding ?? 0}
       />
 
-      {/* 3. Follow-up Command Center Row (Separated Client Follow-ups & Follow-up Page Pipeline) */}
+      {/* 3. Follow-up Command Center Row (Client Follow-ups 5 fields + Leads Page Follow-ups 3 fields) */}
       <FollowupSummaryRow
         clientFollowupStats={data.clientFollowupStats}
         pipelineFollowupStats={data.pipelineFollowupStats}
@@ -79,31 +79,31 @@ export function DashboardClientView({
         userRole={userRole}
       />
 
-      {/* 4. Service Target Dates & Delivery Deadlines */}
-      <ServiceDeadlinesCard
-        deadlines={data.services?.targetDeadlines ?? []}
-        activeCount={data.services?.activeCount ?? data.kpis.activeServices}
-        monthlyCompletedCount={data.services?.monthlyCompletedCount ?? 0}
-        userRole={userRole}
-      />
-
-      {/* 5. Analytics, Service Distribution & Actionable Alerts Grid */}
+      {/* 4. Row 1: Sales & Service Analytics (col-span-8) + Service Status (col-span-4) */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-stretch">
-        <div className="lg:col-span-5 flex flex-col">
-          <RevenueChart
-            data={data.monthlyRevenue}
-            periodLabel={selectedPeriod}
-            totalInvoiced={data.financials?.totalAmount ?? data.kpis.totalAmount}
-            totalReceived={data.financials?.totalCollected ?? data.kpis.paymentsReceived}
+        <div className="lg:col-span-8 flex flex-col">
+          <SalesServiceAnalyticsCard
+            serviceStatuses={data.serviceStatuses}
+            totalServices={data.services?.totalTracked ?? data.totalTrackedServices ?? 10}
+            revenueData={data.monthlyRevenue}
+            selectedPeriod={selectedPeriod}
+            onPeriodChange={(p) => handlePeriodChange(p as DashboardPeriod)}
           />
         </div>
         <div className="lg:col-span-4 flex flex-col">
           <ServiceStatusChart
             data={data.serviceStatuses}
-            totalTrackedServices={data.services?.activeCount ?? data.totalTrackedServices}
+            totalTrackedServices={data.services?.totalTracked ?? data.totalTrackedServices ?? 10}
           />
         </div>
-        <div className="lg:col-span-3 flex flex-col">
+      </div>
+
+      {/* 5. Row 2: Recent Activity (col-span-7) + Upcoming Tasks & Alerts (col-span-5) */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-stretch">
+        <div className="lg:col-span-7 flex flex-col">
+          <RecentActivityCard activities={data.recentActivities} />
+        </div>
+        <div className="lg:col-span-5 flex flex-col">
           <TasksAlerts
             overdueCount={data.alerts.overdueInvoices}
             followupsTodayCount={data.clientFollowupStats?.today ?? data.followupStats?.today ?? data.alerts.prospectFollowupsToday}
