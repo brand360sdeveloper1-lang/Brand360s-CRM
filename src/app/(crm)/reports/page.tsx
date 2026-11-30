@@ -261,6 +261,7 @@ export default function ReportsPage() {
           clientGrowth={reportData.clientGrowth}
           clientList={reportData.clientList}
           followupReport={reportData.followupReport}
+          dateRange={dateRange}
         />
       )}
     </div>

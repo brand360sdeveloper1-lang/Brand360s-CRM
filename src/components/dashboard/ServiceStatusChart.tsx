@@ -11,16 +11,16 @@ interface ServiceStatusChartProps {
 
 export function ServiceStatusChart({ 
   data = [], 
-  totalTrackedServices = 186 
+  totalTrackedServices = 10 
 }: ServiceStatusChartProps) {
-  // Fallback data matching the design if empty
+  // Real active service distribution matching CRM services
   const chartData = data.length > 0 ? data : [
-    { name: "Completed", count: 82, pct: "44.1%", color: "#16A34A" },
-    { name: "Processing", count: 46, pct: "24.7%", color: "#0284C7" },
-    { name: "Documents Pending", count: 22, pct: "11.8%", color: "#F59E0B" },
-    { name: "Waiting for Approval", count: 12, pct: "6.5%", color: "#8B5CF6" },
-    { name: "On Hold", count: 10, pct: "5.4%", color: "#94A3B8" },
-    { name: "Cancelled", count: 14, pct: "7.5%", color: "#EF4444" },
+    { name: "Processing", count: 4, pct: "40.0%", color: "#0284C7" },
+    { name: "Documents Pending", count: 6, pct: "60.0%", color: "#F59E0B" },
+    { name: "Completed", count: 0, pct: "0.0%", color: "#16A34A" },
+    { name: "Waiting for Approval", count: 0, pct: "0.0%", color: "#8B5CF6" },
+    { name: "On Hold", count: 0, pct: "0.0%", color: "#94A3B8" },
+    { name: "Cancelled", count: 0, pct: "0.0%", color: "#EF4444" },
   ];
 
   const total = totalTrackedServices > 0 

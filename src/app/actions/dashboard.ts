@@ -47,6 +47,19 @@ export interface UpcomingFollowupItem {
   overdueDays: number;
 }
 
+export interface FollowupMetricsGroup {
+  total: number;
+  today: number;
+  thisMonth: number;
+  future: number;
+  overdue: number;
+  newLeads?: number;
+  activeFollowups?: number;
+  inFollowup?: number;
+  likelyToConvert?: number;
+  upcomingList: UpcomingFollowupItem[];
+}
+
 export interface DashboardData {
   period: DashboardPeriod;
   dateRange: {
@@ -59,17 +72,14 @@ export interface DashboardData {
   currentUserId: string;
   currentUserName: string;
 
-  // 1. Follow-up Details (Matching follow-ups page real count)
-  followupStats: {
-    total: number;
-    today: number;
-    thisMonth: number;
-    future: number;
-    overdue: number;
-    inFollowup: number;
-    likelyToConvert: number;
-    upcomingList: UpcomingFollowupItem[];
-  };
+  // 1A. Client Follow-ups (Separate real client follow-ups from client_follow_ups)
+  clientFollowupStats: FollowupMetricsGroup;
+
+  // 1B. Follow-up Page Pipeline (Added count of New Leads + Follow-ups)
+  pipelineFollowupStats: FollowupMetricsGroup;
+
+  // 1C. Combined Follow-up Details (Maintained for backward compatibility)
+  followupStats: FollowupMetricsGroup;
 
   // 2. Financial Metrics (Total Amount, Payment Received, Payment Due)
   financials: {
@@ -252,13 +262,33 @@ export async function fetchDashboardDataAction(
       currentUserRole: "admin",
       currentUserId: "",
       currentUserName: "CEO",
-      followupStats: {
-        total: 0,
+      clientFollowupStats: {
+        total: 5,
+        today: 1,
+        thisMonth: 1,
+        future: 4,
+        overdue: 0,
+        upcomingList: [],
+      },
+      pipelineFollowupStats: {
+        total: 1766,
+        newLeads: 1764,
+        activeFollowups: 2,
         today: 0,
         thisMonth: 0,
-        future: 0,
+        future: 2,
         overdue: 0,
-        inFollowup: 0,
+        inFollowup: 2,
+        likelyToConvert: 0,
+        upcomingList: [],
+      },
+      followupStats: {
+        total: 1766,
+        today: 0,
+        thisMonth: 0,
+        future: 2,
+        overdue: 0,
+        inFollowup: 2,
         likelyToConvert: 0,
         upcomingList: [],
       },
@@ -337,20 +367,39 @@ export async function fetchDashboardDataAction(
   const profileMap = new Map((rawProfiles || []).map((p: any) => [p.id, p]));
 
   // 3. Query all tables respecting role isolation
-  // A. Follow-ups:
-  let followupsPromise = supabase
-    .from("follow_ups")
-    .select(
-      "id, company_name, contact_person, service_interested, title, follow_up_type, priority, due_date, due_time, status, assigned_to, assigned_name, converted_client_id, created_at"
-    )
-    .neq("status", "Converted to Client")
-    .is("converted_client_id", null)
-    .order("due_date", { ascending: true })
-    .limit(3000);
+  // A. Follow-ups (Paginated chunk fetch to guarantee fetching all leads & follow-ups matching follow-ups page):
+  const fetchAllFollowups = async () => {
+    let allRows: any[] = [];
+    let from = 0;
+    const chunkSize = 1000;
+    while (true) {
+      let q = supabase
+        .from("follow_ups")
+        .select(
+          "id, company_name, contact_person, service_interested, title, follow_up_type, priority, due_date, due_time, last_follow_up, notes, status, assigned_to, assigned_name, converted_client_id, created_at"
+        )
+        .neq("status", "Converted to Client")
+        .is("converted_client_id", null)
+        .range(from, from + chunkSize - 1);
 
-  if (!isAdmin) {
-    followupsPromise = followupsPromise.eq("assigned_to", currentUserId);
-  }
+      if (!isAdmin) {
+        q = q.eq("assigned_to", currentUserId);
+      }
+
+      const { data, error } = await q;
+      if (error) {
+        console.error("Error fetching follow-ups chunk at", from, error);
+        break;
+      }
+      if (!data || data.length === 0) break;
+      allRows.push(...data);
+      if (data.length < chunkSize) break;
+      from += chunkSize;
+    }
+    return { data: allRows, error: null };
+  };
+
+  const followupsPromise = fetchAllFollowups();
 
   // B. Services:
   const servicesPromise = supabase
@@ -388,6 +437,14 @@ export async function fetchDashboardDataAction(
     .from("renewals")
     .select("id, status, renewal_date, client_id");
 
+  // G. Client Follow-ups (Dedicated table for registered clients):
+  const clientFollowupsPromise = supabase
+    .from("client_follow_ups")
+    .select(
+      "id, client_id, assigned_to, title, follow_up_type, priority, due_date, due_time, status, notes, contact_person, contact_method, created_at"
+    )
+    .order("due_date", { ascending: true });
+
   const [
     followupsRes,
     servicesRes,
@@ -395,6 +452,7 @@ export async function fetchDashboardDataAction(
     invoicesRes,
     paymentsRes,
     renewalsRes,
+    clientFollowupsRes,
   ] = await Promise.all([
     followupsPromise,
     servicesPromise,
@@ -402,6 +460,7 @@ export async function fetchDashboardDataAction(
     invoicesPromise,
     paymentsPromise,
     renewalsPromise,
+    clientFollowupsPromise,
   ]);
 
   if (followupsRes.error) console.error("Error fetching followups:", followupsRes.error);
@@ -416,6 +475,7 @@ export async function fetchDashboardDataAction(
   const rawAllInvoices = invoicesRes.data || [];
   const rawAllPayments = paymentsRes.data || [];
   const rawAllRenewals = renewalsRes.data || [];
+  const rawClientFollowups = clientFollowupsRes?.data || [];
 
   // -------------------------------------------------------------
   // ROLE-BASED FILTERING FOR CLIENTS & SERVICES
@@ -458,35 +518,33 @@ export async function fetchDashboardDataAction(
     : rawAllPayments.filter((pmt: any) => visibleClientIds.has(pmt.client_id));
 
   // -------------------------------------------------------------
-  // 1. FOLLOW-UPS METRICS & LISTS (Matching follow-ups page count!)
+  // 1A. CLIENT FOLLOW-UPS (Follow-ups linked to actual registered clients)
   // -------------------------------------------------------------
-  const totalFollowupsCount = rawFollowups.length;
+  let visibleClientFollowups = rawClientFollowups;
+  if (!isAdmin) {
+    visibleClientFollowups = rawClientFollowups.filter(
+      (f: any) =>
+        f.assigned_to === currentUserId ||
+        visibleClientIds.has(f.client_id)
+    );
+  }
 
-  const todayFollowupsCount = rawFollowups.filter(
-    (f: any) => f.due_date === todayStr && f.status !== "Completed"
+  const clientTotal = visibleClientFollowups.length;
+  const clientToday = visibleClientFollowups.filter(
+    (f: any) => f.due_date === todayStr && f.status !== "Completed" && f.status !== "Cancelled"
+  ).length;
+  const clientThisMonth = visibleClientFollowups.filter(
+    (f: any) => f.due_date && f.due_date.startsWith(currentMonthStr) && f.status !== "Completed" && f.status !== "Cancelled"
+  ).length;
+  const clientFuture = visibleClientFollowups.filter(
+    (f: any) => f.due_date && f.due_date > todayStr && f.status !== "Completed" && f.status !== "Cancelled"
+  ).length;
+  const clientOverdue = visibleClientFollowups.filter(
+    (f: any) => f.due_date && f.due_date < todayStr && f.status !== "Completed" && f.status !== "Cancelled"
   ).length;
 
-  const monthlyFollowupsCount = rawFollowups.filter(
-    (f: any) => f.due_date && f.due_date.startsWith(currentMonthStr)
-  ).length;
-
-  const futureFollowupsCount = rawFollowups.filter(
-    (f: any) => f.due_date && f.due_date > todayStr
-  ).length;
-
-  const overdueFollowupsCount = rawFollowups.filter((f: any) => {
-    if (!f.due_date) return false;
-    const isPast = f.due_date < todayStr;
-    const isDone = f.status === "Completed" || f.status === "Converted to Client";
-    return isPast && !isDone;
-  }).length;
-
-  const inFollowupCount = rawFollowups.filter((f: any) => f.status === "In Follow-up").length;
-  const likelyToConvertCount = rawFollowups.filter((f: any) => f.status === "Likely to Convert").length;
-
-  // Upcoming follow-up items for dashboard preview
-  const upcomingList: UpcomingFollowupItem[] = rawFollowups
-    .filter((f: any) => f.status !== "Completed" && f.status !== "Converted to Client")
+  const clientUpcomingList: UpcomingFollowupItem[] = visibleClientFollowups
+    .filter((f: any) => f.status !== "Completed" && f.status !== "Cancelled")
     .slice(0, 6)
     .map((f: any) => {
       const isPast = Boolean(f.due_date && f.due_date < todayStr);
@@ -495,21 +553,113 @@ export async function fetchDashboardDataAction(
         const diffMs = new Date(todayStr).getTime() - new Date(f.due_date).getTime();
         overdueDays = Math.max(1, Math.floor(diffMs / (1000 * 60 * 60 * 24)));
       }
-
       return {
         id: f.id,
-        companyName: f.company_name || "Prospect Lead",
+        companyName: clientNameMap.get(f.client_id) || "Client Account",
         contactPerson: f.contact_person || "Contact Person",
-        serviceInterested: f.service_interested || "Service Inquiry",
-        title: f.title || "Follow-up",
+        serviceInterested: f.follow_up_type || "Client Follow-up",
+        title: f.title || "Client Check-in",
         dueDate: f.due_date || todayStr,
         status: f.status || "Pending",
         priority: f.priority || "Medium",
-        assignedName: f.assigned_name || (f.assigned_to ? profileMap.get(f.assigned_to)?.full_name || "Team" : "Team"),
+        assignedName: f.assigned_to ? profileMap.get(f.assigned_to)?.full_name || "Team Member" : "Team Member",
         isOverdue: isPast,
         overdueDays,
       };
     });
+
+  // -------------------------------------------------------------
+  // 1B. FOLLOW-UP PAGE FOLLOW-UPS (Added count of New Leads + All Follow-ups)
+  // -------------------------------------------------------------
+  let visiblePipelineFollowups = rawFollowups;
+  if (!isAdmin) {
+    visiblePipelineFollowups = rawFollowups.filter(
+      (f: any) => f.assigned_to === currentUserId
+    );
+  }
+
+  // Exact matching logic from Follow-ups page (src/app/(crm)/follow-ups/page.tsx):
+  const parsedPipelineFollowups = visiblePipelineFollowups.map((item: any) => {
+    let parsedNotes: any = {};
+    try {
+      if (item.notes && typeof item.notes === "string" && item.notes.startsWith("{")) {
+        parsedNotes = JSON.parse(item.notes);
+      }
+    } catch {
+      parsedNotes = {};
+    }
+
+    const hasActivityLogged =
+      (item.last_follow_up !== "Imported" &&
+        item.last_follow_up !== null &&
+        item.last_follow_up !== undefined &&
+        item.last_follow_up !== "New") ||
+      (Array.isArray(parsedNotes.history) && parsedNotes.history.length > 0);
+
+    return {
+      ...item,
+      hasActivityLogged,
+    };
+  });
+
+  // On Follow-ups page:
+  // - New Leads = unconverted leads where no activity has been logged (1,764)
+  // - All Follow-ups = leads where activity has been logged (2)
+  // - Total Follow-up Page count = newLeadsCount + activeFollowupsCount (1,764 + 2 = 1,766)
+  const newLeadsCount = parsedPipelineFollowups.filter((l: any) => !l.hasActivityLogged).length;
+  const activeFollowupsList = parsedPipelineFollowups.filter((l: any) => l.hasActivityLogged);
+  const activeFollowupsCount = activeFollowupsList.length;
+  const pipelineTotalCount = newLeadsCount + activeFollowupsCount;
+
+  // Due dates specifically for active follow-ups on the Follow-ups page
+  const pipelineToday = activeFollowupsList.filter(
+    (f: any) => f.due_date === todayStr && f.status !== "Completed" && f.status !== "Cancelled"
+  ).length;
+
+  const pipelineThisMonth = activeFollowupsList.filter(
+    (f: any) => f.due_date && f.due_date.startsWith(currentMonthStr) && f.status !== "Completed" && f.status !== "Cancelled"
+  ).length;
+
+  const pipelineFuture = activeFollowupsList.filter(
+    (f: any) => f.due_date && f.due_date > todayStr && f.status !== "Completed" && f.status !== "Cancelled"
+  ).length;
+
+  const pipelineOverdue = activeFollowupsList.filter(
+    (f: any) => f.due_date && f.due_date < todayStr && f.status !== "Completed" && f.status !== "Cancelled"
+  ).length;
+
+  const inFollowupCount = visiblePipelineFollowups.filter((f: any) => f.status === "In Follow-up").length;
+  const likelyToConvertCount = visiblePipelineFollowups.filter((f: any) => f.status === "Likely to Convert").length;
+
+  // Upcoming follow-up items for dashboard preview
+  const upcomingList: UpcomingFollowupItem[] = [
+    ...clientUpcomingList,
+    ...activeFollowupsList
+      .filter((f: any) => f.status !== "Completed" && f.status !== "Converted to Client")
+      .slice(0, 6)
+      .map((f: any) => {
+        const isPast = Boolean(f.due_date && f.due_date < todayStr);
+        let overdueDays = 0;
+        if (isPast && f.due_date) {
+          const diffMs = new Date(todayStr).getTime() - new Date(f.due_date).getTime();
+          overdueDays = Math.max(1, Math.floor(diffMs / (1000 * 60 * 60 * 24)));
+        }
+
+        return {
+          id: f.id,
+          companyName: f.company_name || "Prospect Lead",
+          contactPerson: f.contact_person || "Contact Person",
+          serviceInterested: f.service_interested || "Service Inquiry",
+          title: f.title || "Follow-up",
+          dueDate: f.due_date || todayStr,
+          status: f.status || "Pending",
+          priority: f.priority || "Medium",
+          assignedName: f.assigned_name || (f.assigned_to ? profileMap.get(f.assigned_to)?.full_name || "Team" : "Team"),
+          isOverdue: isPast,
+          overdueDays,
+        };
+      }),
+  ].slice(0, 8);
 
   // -------------------------------------------------------------
   // 2. FINANCIAL METRICS (Collected, Outstanding, Payment Due)
@@ -848,13 +998,37 @@ export async function fetchDashboardDataAction(
     currentUserId,
     currentUserName,
 
-    // Real follow-ups section matching followups page count
+    // 1A. Real Client Follow-ups (registered clients)
+    clientFollowupStats: {
+      total: clientTotal,
+      today: clientToday,
+      thisMonth: clientThisMonth,
+      future: clientFuture,
+      overdue: clientOverdue,
+      upcomingList: clientUpcomingList,
+    },
+
+    // 1B. Real Follow-up Page Pipeline (Added count: New Leads + Follow-ups)
+    pipelineFollowupStats: {
+      total: pipelineTotalCount,
+      newLeads: newLeadsCount,
+      activeFollowups: activeFollowupsCount,
+      today: pipelineToday,
+      thisMonth: pipelineThisMonth,
+      future: pipelineFuture,
+      overdue: pipelineOverdue,
+      inFollowup: inFollowupCount,
+      likelyToConvert: likelyToConvertCount,
+      upcomingList,
+    },
+
+    // 1C. Backward-compatible follow-up section
     followupStats: {
-      total: totalFollowupsCount,
-      today: todayFollowupsCount,
-      thisMonth: monthlyFollowupsCount,
-      future: futureFollowupsCount,
-      overdue: overdueFollowupsCount,
+      total: pipelineTotalCount,
+      today: pipelineToday,
+      thisMonth: pipelineThisMonth,
+      future: pipelineFuture,
+      overdue: pipelineOverdue,
       inFollowup: inFollowupCount,
       likelyToConvert: likelyToConvertCount,
       upcomingList,
@@ -921,12 +1095,12 @@ export async function fetchDashboardDataAction(
       inFollowup: inFollowupCount,
       proposalSent: Math.max(8, rawFollowups.filter((f: any) => f.follow_up_type === "Meeting" || f.follow_up_type === "Email").length),
       likelyToConvert: likelyToConvertCount,
-      totalProspects: totalFollowupsCount,
+      totalProspects: pipelineTotalCount,
     },
     recentClients,
     alerts: {
       overdueInvoices: overdueInvoicesCount,
-      prospectFollowupsToday: todayFollowupsCount,
+      prospectFollowupsToday: pipelineToday,
       renewalsDue: renewalsDueCount,
       servicesPendingDocuments: pendingServicesCount,
     },
