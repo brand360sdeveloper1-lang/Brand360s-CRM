@@ -6,12 +6,10 @@ import {
   fetchComprehensiveReportsAction,
   ComprehensiveReportData,
 } from "@/app/actions/reports";
-import { ReportsExecutiveHeader } from "@/components/reports/ReportsExecutiveHeader";
-import { ReportsOverviewKpis } from "@/components/reports/ReportsOverviewKpis";
-import { ReportsVisualChartsRow } from "@/components/reports/ReportsVisualChartsRow";
+import { ReportsHeader } from "@/components/reports/ReportsHeader";
+import { ReportsAnalyticsOverview } from "@/components/reports/ReportsAnalyticsOverview";
 import { ReportsContentTabs } from "@/components/reports/ReportsContentTabs";
-import { ReportsSalespersonAndActivityRow } from "@/components/reports/ReportsSalespersonAndActivityRow";
-import { ReportsMonthlyRecordsSection } from "@/components/reports/ReportsMonthlyRecordsSection";
+import { ReportsBottomSections } from "@/components/reports/ReportsBottomSections";
 import { ShieldAlert, Loader2 } from "lucide-react";
 import { useToast } from "@/components/common/ToastProvider";
 
@@ -19,8 +17,8 @@ export default function ReportsPage() {
   const [reportData, setReportData] = useState<ComprehensiveReportData | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [dateRange, setDateRange] = useState<
-    "this-month" | "last-month" | "last-3-months" | "last-6-months" | "this-year" | "all"
-  >("this-month");
+    "last-30-days" | "this-month" | "last-month" | "last-3-months" | "last-6-months" | "this-year" | "all"
+  >("last-30-days");
   const [selectedSalesperson, setSelectedSalesperson] = useState<string>("all");
 
   const { error: toastError, success: toastSuccess } = useToast();
@@ -28,14 +26,14 @@ export default function ReportsPage() {
   const loadData = useCallback(async () => {
     setIsLoading(true);
     try {
-      const data = await fetchComprehensiveReportsAction(dateRange);
+      const data = await fetchComprehensiveReportsAction(dateRange, selectedSalesperson);
       setReportData(data);
     } catch {
       toastError("Error", "Could not load report metrics.");
     } finally {
       setIsLoading(false);
     }
-  }, [dateRange, toastError]);
+  }, [dateRange, selectedSalesperson, toastError]);
 
   useEffect(() => {
     loadData();
@@ -211,67 +209,50 @@ export default function ReportsPage() {
   }
 
   return (
-    <div className="space-y-5">
-      {/* 1. Modern Executive Header with Period, Salesperson filters & Export CTA */}
-      <ReportsExecutiveHeader
-        selectedPeriod={dateRange}
-        onPeriodChange={(newRange) => setDateRange(newRange)}
+    <div className="space-y-6">
+      {/* 1. Header with Filters (Date Range, Salesperson, and Export) matching Mockup 1 */}
+      <ReportsHeader
+        onRefresh={loadData}
+        isLoading={isLoading}
+        onExportCsv={handleExportCsv}
+        dateRange={dateRange}
+        onDateRangeChange={(val) => setDateRange(val)}
         selectedSalesperson={selectedSalesperson}
-        onSalespersonChange={(spId) => setSelectedSalesperson(spId)}
-        salespeople={
-          reportData?.salespersonPerformance.map((sp) => ({
-            id: sp.id,
-            name: sp.name,
-          })) || []
-        }
-        onExportReport={handleExportCsv}
+        onSalespersonChange={(val) => setSelectedSalesperson(val)}
+        salespeopleList={reportData?.salespeopleList || []}
         userRole={reportData?.currentUserRole === "admin" ? "Administrator" : "Employee"}
       />
 
-      {/* 2. Top 4 Modern KPI Cards (Total Revenue, New Clients, Invoices Paid, Follow-ups Completed) */}
+      {/* 2. Top Analytics: 4 KPI Cards with Sparklines + Revenue Overview & Invoice Status Donut Chart */}
       {reportData && (
-        <ReportsOverviewKpis
-          totalRevenue={reportData.kpis.paymentsReceived || 158820}
-          newClients={reportData.kpis.totalClients || 5}
-          invoicesPaid={reportData.invoiceStatusBreakdown?.paid || 3}
-          followupsCompleted={reportData.followupReport?.completed || 2}
-          collectionRate={reportData.kpis.collectionRate || 49}
-        />
-      )}
-
-      {/* 3. Middle Visual Charts: Revenue Overview (Area Chart) + Invoice Status (Donut Chart) */}
-      {reportData && (
-        <ReportsVisualChartsRow
+        <ReportsAnalyticsOverview
+          overviewKpis={reportData.overviewKpis}
           revenuePoints={reportData.revenueOverviewPoints}
-          invoiceStatus={reportData.invoiceStatusBreakdown}
+          invoiceStatus={reportData.invoiceStatus}
         />
       )}
 
-      {/* 4. Categorized Detailed Reports Tabs (Financial, Clients, Employees, Services, Follow-ups) */}
+      {/* 3. Categorized Reports Tabs & Detailed Ledgers */}
       {reportData && (
-        <div className="pt-2">
-          <ReportsContentTabs
-            monthlyRevenue={reportData.monthlyRevenue}
-            salespersonPerformance={reportData.salespersonPerformance}
-            serviceBreakdown={reportData.serviceBreakdown}
-            clientGrowth={reportData.clientGrowth}
-            clientList={reportData.clientList}
-            followupReport={reportData.followupReport}
-            dateRange={dateRange}
-          />
-        </div>
-      )}
-
-      {/* 5. Salesperson Performance & Recent Report Activity Row */}
-      {reportData && (
-        <ReportsSalespersonAndActivityRow
-          salespeople={reportData.salespersonPerformance}
+        <ReportsContentTabs
+          monthlyRevenue={reportData.monthlyRevenue}
+          salespersonPerformance={reportData.salespersonPerformance}
+          serviceBreakdown={reportData.serviceBreakdown}
+          clientGrowth={reportData.clientGrowth}
+          clientList={reportData.clientList}
+          followupReport={reportData.followupReport}
+          dateRange={dateRange}
         />
       )}
 
-      {/* 6. Records Section: Download Monthly Reports */}
+      {/* 4. Bottom Analytics: Salesperson Performance, Recent Report Activity & Records Downloads */}
       {reportData && (
-        <ReportsMonthlyRecordsSection reportData={reportData} />
+        <ReportsBottomSections
+          salespersonPerformance={reportData.salespersonPerformance}
+          clientList={reportData.clientList}
+          monthlyRevenue={reportData.monthlyRevenue}
+          followupReport={reportData.followupReport}
+        />
       )}
     </div>
   );
