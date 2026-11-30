@@ -9,6 +9,7 @@ import {
 import { ReportsHeader } from "@/components/reports/ReportsHeader";
 import { ReportsAnalyticsOverview } from "@/components/reports/ReportsAnalyticsOverview";
 import { ReportsContentTabs } from "@/components/reports/ReportsContentTabs";
+import { ReportsBottomSections } from "@/components/reports/ReportsBottomSections";
 import { ShieldAlert, Loader2 } from "lucide-react";
 import { useToast } from "@/components/common/ToastProvider";
 
@@ -241,6 +242,16 @@ export default function ReportsPage() {
           clientList={reportData.clientList}
           followupReport={reportData.followupReport}
           dateRange={dateRange}
+        />
+      )}
+
+      {/* 4. Bottom Analytics: Salesperson Performance, Recent Report Activity & Records Downloads */}
+      {reportData && (
+        <ReportsBottomSections
+          salespersonPerformance={reportData.salespersonPerformance}
+          clientList={reportData.clientList}
+          monthlyRevenue={reportData.monthlyRevenue}
+          followupReport={reportData.followupReport}
         />
       )}
     </div>
