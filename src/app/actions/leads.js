@@ -125,6 +125,28 @@ export async function previewLeadsFileAction(formData) {
 
     // Check duplicate entity IDs and company names against follow_ups and clients
     const supabase = await createClient();
+    const { data: { user } } = await supabase.auth.getUser();
+
+    if (user) {
+      const { data: userProfile } = await supabase
+        .from("profiles")
+        .select("role, email")
+        .eq("id", user.id)
+        .maybeSingle();
+
+      const isCEO = userProfile?.role === "admin";
+      const isYogeethaManager =
+        userProfile?.email?.toLowerCase() === "growth.brand360s@gmail.com" ||
+        userProfile?.role === "manager";
+
+      if (!isCEO && !isYogeethaManager) {
+        return {
+          success: false,
+          error: "Access Denied: Only the CEO and Manager (Yogeetha) have permission to preview and import leads.",
+        };
+      }
+    }
+
     let existingEntityMap = new Set();
     let existingCompanyMap = new Set();
 
@@ -212,9 +234,30 @@ export async function executeLeadsImportAction(formData) {
 
   const supabase = await createClient();
 
-  // Get current user profile
+  // Get current user profile and enforce permission check:
+  // Only CEO (admin) and Yogeetha (growth.brand360s@gmail.com - manager) can import leads
   const { data: { user } } = await supabase.auth.getUser();
   const currentUserId = user ? user.id : null;
+
+  if (user) {
+    const { data: userProfile } = await supabase
+      .from("profiles")
+      .select("role, email")
+      .eq("id", user.id)
+      .maybeSingle();
+
+    const isCEO = userProfile?.role === "admin";
+    const isYogeethaManager =
+      userProfile?.email?.toLowerCase() === "growth.brand360s@gmail.com" ||
+      userProfile?.role === "manager";
+
+    if (!isCEO && !isYogeethaManager) {
+      return {
+        success: false,
+        error: "Access Denied: Only the CEO and Manager (Yogeetha) have permission to import leads.",
+      };
+    }
+  }
 
   try {
     const bytes = await file.arrayBuffer();
@@ -497,6 +540,8 @@ export async function fetchUnconvertedLeadsAction() {
     from += chunkSize;
   }
 
+  const todayStr = new Date().toISOString().split("T")[0];
+
   return allRows.map((item) => {
     let parsedNotes = {};
     try {
@@ -513,6 +558,11 @@ export async function fetchUnconvertedLeadsAction() {
         item.last_follow_up !== undefined &&
         item.last_follow_up !== "New") ||
       (Array.isArray(parsedNotes.history) && parsedNotes.history.length > 0);
+
+    const isCompletedOrCancelled = item.status === "Completed" || item.status === "Cancelled";
+    const isOverdue = !isCompletedOrCancelled && item.due_date && item.due_date < todayStr;
+    const diffTime = item.due_date ? Math.abs(new Date(todayStr).getTime() - new Date(item.due_date).getTime()) : 0;
+    const overdueDays = isOverdue ? Math.ceil(diffTime / (1000 * 60 * 60 * 24)) : 0;
 
     return {
       id: item.id,
@@ -540,11 +590,21 @@ export async function fetchUnconvertedLeadsAction() {
       assignedSalespersonId: item.assigned_to,
       assignedSalespersonName: item.assigned_name || "Unassigned",
       createdAt: item.created_at,
+      title: item.title || `Follow-up: ${item.company_name}`,
+      followUpType: item.follow_up_type || "Call",
+      dueDate: item.due_date,
+      dueTime: item.due_time || null,
+      priority: item.priority || "Medium",
+      status: item.status || "Pending",
+      notes: item.notes,
+      description: item.notes,
       nextFollowupDate: item.due_date,
       nextFollowupType: item.follow_up_type,
       nextFollowupStatus: item.status,
       lastFollowUp: item.last_follow_up || "-",
       hasActivityLogged,
+      isOverdue,
+      overdueDays,
       totalFollowups: 1,
       allFollowups: [
         {

@@ -45,16 +45,66 @@ import { useToast } from "@/components/common/ToastProvider";
 import { ErrorRetryState } from "@/components/common/ErrorRetryState";
 import { FollowupStatsCards } from "@/components/followups/FollowupStatsCards";
 
+// Helper to extract clean discussion notes / description from raw notes or JSON metadata
+function getCleanDescription(rawNotes?: string | null): string | null {
+  if (!rawNotes || typeof rawNotes !== "string") return null;
+  const trimmed = rawNotes.trim();
+  if (!trimmed) return null;
+
+  if (trimmed.startsWith("{")) {
+    try {
+      const parsed = JSON.parse(trimmed);
+
+      // 1. Most recent interaction notes from history
+      if (Array.isArray(parsed.history) && parsed.history.length > 0) {
+        for (const h of parsed.history) {
+          if (h.notes && typeof h.notes === "string" && h.notes.trim()) {
+            const outcomePrefix = h.outcome ? `[${h.outcome}] ` : "";
+            return `${outcomePrefix}${h.notes.trim()}`;
+          }
+        }
+        const latest = parsed.history[0];
+        if (latest?.outcome) {
+          return `Recent Follow-up: ${latest.outcome}`;
+        }
+      }
+
+      // 2. userNotes or notes in JSON
+      if (parsed.userNotes && typeof parsed.userNotes === "string" && parsed.userNotes.trim()) {
+        const outcomePrefix = parsed.lastOutcome ? `[${parsed.lastOutcome}] ` : "";
+        return `${outcomePrefix}${parsed.userNotes.trim()}`;
+      }
+      if (parsed.notes && typeof parsed.notes === "string" && parsed.notes.trim()) {
+        const outcomePrefix = parsed.lastOutcome ? `[${parsed.lastOutcome}] ` : "";
+        return `${outcomePrefix}${parsed.notes.trim()}`;
+      }
+
+      // 3. Last outcome if present
+      if (parsed.lastOutcome) {
+        return `Outcome: ${parsed.lastOutcome}`;
+      }
+
+      // If it only has entityId/roc/nicCode metadata, return null so entityId is never shown
+      return null;
+    } catch {
+      return null;
+    }
+  }
+
+  return trimmed;
+}
+
 export default function FollowupsPage() {
   const [followups, setFollowups] = useState<FollowupItem[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [currentUserId, setCurrentUserId] = useState<string>("");
   const [isAdmin, setIsAdmin] = useState<boolean>(false);
+  const [canImportLeads, setCanImportLeads] = useState<boolean>(false);
 
-  // Tabs: all | my | today | upcoming | overdue | completed | leads
+  // Tabs: all | today | upcoming | overdue | completed | leads
   const [activeTab, setActiveTab] = useState<
-    "all" | "my" | "today" | "upcoming" | "overdue" | "completed" | "leads"
+    "all" | "today" | "upcoming" | "overdue" | "completed" | "leads"
   >("all");
 
   const [searchQuery, setSearchQuery] = useState("");
@@ -85,7 +135,13 @@ export default function FollowupsPage() {
     getCurrentUserProfileAction().then((p) => {
       if (p) {
         setCurrentUserId(p.id);
-        setIsAdmin(p.role === "admin");
+        const adminUser = p.role === "admin";
+        const yogeethaManager =
+          p.email?.toLowerCase() === "growth.brand360s@gmail.com" ||
+          (p.role as string) === "manager";
+
+        setIsAdmin(adminUser);
+        setCanImportLeads(adminUser || yogeethaManager);
       }
     });
   }, []);
@@ -98,12 +154,9 @@ export default function FollowupsPage() {
     setErrorMessage(null);
 
     try {
-      const [fData, lData] = await Promise.all([
-        fetchFollowupsAction(),
-        fetchUnconvertedLeadsAction(),
-      ]);
+      const lData = await fetchUnconvertedLeadsAction();
       if (currentReqId === requestIdRef.current) {
-        setFollowups(fData || []);
+        setFollowups([]);
         setUnconvertedLeads(lData || []);
       }
     } catch (err: any) {
@@ -165,11 +218,13 @@ export default function FollowupsPage() {
   }, [unconvertedLeads]);
 
   // Active follow-ups in My Follow-ups / All Follow-ups:
-  // Includes all follow-ups with logged activity, or created for clients
+  // Strictly unconverted leads with activity logged or follow-ups scheduled (Client follow-ups belong to Client pages)
   const activeFollowups = useMemo(() => {
-    const list: FollowupItem[] = [...followups];
+    const list: FollowupItem[] = [];
     unconvertedLeads.forEach((l: any) => {
       if (l.hasActivityLogged && !list.some((f) => f.id === l.id)) {
+        const cleanNotes = getCleanDescription(l.notes);
+
         list.push({
           id: l.id,
           clientId: "",
@@ -182,12 +237,12 @@ export default function FollowupsPage() {
           title: l.title || `Follow-up: ${l.companyName}`,
           followUpType: l.nextFollowupType || l.followUpType || "General",
           type: l.nextFollowupType || l.followUpType || "General",
-          dueDate: l.nextFollowupDate || l.dueDate,
+          dueDate: l.nextFollowupDate || l.dueDate || todayStr,
           dueTime: l.dueTime || null,
           priority: l.priority || "Medium",
           status: l.status || "Pending",
-          notes: l.notes,
-          description: l.notes,
+          notes: cleanNotes || "",
+          description: cleanNotes || "",
           completionNotes: l.completionNotes || null,
           completedAt: null,
           completedByName: null,
@@ -200,10 +255,9 @@ export default function FollowupsPage() {
       }
     });
     return list;
-  }, [followups, unconvertedLeads]);
+  }, [unconvertedLeads, todayStr]);
 
   const totalCount = activeFollowups.length;
-  const myCount = activeFollowups.filter((f) => f.assignedToId === currentUserId).length;
   const pendingCount = activeFollowups.filter((f) => f.status === "Pending" || f.status === "In Progress").length;
   const todayCount = activeFollowups.filter(
     (f) => f.dueDate === todayStr && f.status !== "Completed" && f.status !== "Cancelled"
@@ -221,7 +275,6 @@ export default function FollowupsPage() {
   const filteredFollowups = useMemo(() => {
     return activeFollowups.filter((f) => {
       // Tab filter
-      if (activeTab === "my" && f.assignedToId !== currentUserId) return false;
       if (activeTab === "today" && (f.dueDate !== todayStr || f.status === "Completed" || f.status === "Cancelled")) return false;
       if (activeTab === "upcoming" && (f.dueDate <= todayStr || f.status === "Completed" || f.status === "Cancelled")) return false;
       if (activeTab === "overdue" && !f.isOverdue) return false;
@@ -296,14 +349,16 @@ export default function FollowupsPage() {
             <RefreshCw size={15} className={isLoading ? "animate-spin text-[#0481A2]" : ""} />
           </button>
 
-          <button
-            onClick={() => setIsImportModalOpen(true)}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-[#243E76] hover:bg-[#1B2F5B] text-white text-xs sm:text-sm font-semibold rounded-lg shadow-sm transition-colors cursor-pointer"
-            title="Bulk Excel / CSV Lead Import with Round-Robin Assignment"
-          >
-            <FileSpreadsheet size={16} />
-            <span>Import Leads (Excel/CSV)</span>
-          </button>
+          {canImportLeads && (
+            <button
+              onClick={() => setIsImportModalOpen(true)}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-[#243E76] hover:bg-[#1B2F5B] text-white text-xs sm:text-sm font-semibold rounded-lg shadow-sm transition-colors cursor-pointer"
+              title="Bulk Excel / CSV Lead Import with Round-Robin Assignment"
+            >
+              <FileSpreadsheet size={16} />
+              <span>Import Leads (Excel/CSV)</span>
+            </button>
+          )}
 
           <button
             onClick={() => {
@@ -339,16 +394,6 @@ export default function FollowupsPage() {
           }`}
         >
           All Follow-ups ({totalCount})
-        </button>
-        <button
-          onClick={() => setActiveTab("my")}
-          className={`py-2.5 px-3.5 rounded-t-lg transition-colors cursor-pointer ${
-            activeTab === "my"
-              ? "bg-[#243E76] text-white shadow-2xs"
-              : "hover:bg-slate-100 text-slate-600"
-          }`}
-        >
-          My Follow-ups ({myCount})
         </button>
         <button
           onClick={() => setActiveTab("today")}
@@ -683,8 +728,8 @@ export default function FollowupsPage() {
                           >
                             {f.title}
                           </button>
-                          {f.notes && (
-                            <span className="text-[11px] text-slate-400 font-normal line-clamp-1 mt-0.5">
+                          {f.notes && f.notes.trim() !== "" && (
+                            <span className="text-[11px] text-slate-500 font-normal line-clamp-1 mt-0.5">
                               {f.notes}
                             </span>
                           )}
@@ -865,6 +910,8 @@ export default function FollowupsPage() {
           mode={editingFollowup ? "edit" : "create"}
           initialData={editingFollowup}
           isAdmin={isAdmin}
+          isLeadMode={true}
+          availableLeads={unconvertedLeads}
         />
       )}
 
@@ -912,7 +959,7 @@ export default function FollowupsPage() {
       )}
 
       {/* Bulk Excel / CSV Lead Import Modal */}
-      {isImportModalOpen && (
+      {isImportModalOpen && canImportLeads && (
         <LeadImportModal
           isOpen={isImportModalOpen}
           onClose={() => setIsImportModalOpen(false)}

@@ -74,165 +74,9 @@ function normalizePriority(rawPriority?: string | null): string {
   return "Medium";
 }
 export async function fetchFollowupsAction() {
-  if (!isSupabaseConfigured()) {
-    return [];
-  }
-
-  const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
-  const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
-
-  // Use server-side admin client if configured to guarantee rock-solid persistence against auth/cookie dropouts on refresh
-  let supabase: any = null;
-  if (serviceKey && supabaseUrl && !serviceKey.includes("placeholder")) {
-    supabase = createSupabaseClient(supabaseUrl, serviceKey, {
-      auth: { autoRefreshToken: false, persistSession: false },
-    });
-  } else {
-    supabase = await createClient();
-  }
-
-  let allRows: any[] = [];
-  let from = 0;
-  const chunkSize = 1000;
-
-  // 1. Fetch client follow-ups with joined client info
-  while (true) {
-    const { data, error } = await supabase
-      .from("client_follow_ups")
-      .select(`
-        *,
-        client:clients (id, company_name, client_code, contact_person, phone),
-        assigned_profile:profiles!assigned_to (id, full_name, email)
-      `)
-      .order("due_date", { ascending: true })
-      .order("due_time", { ascending: true, nullsFirst: false })
-      .range(from, from + chunkSize - 1);
-
-    if (error) {
-      console.error("Error fetching follow-ups chunk at offset", from, error);
-      break;
-    }
-    if (!data || data.length === 0) break;
-
-    allRows.push(...data);
-    if (data.length < chunkSize) break;
-    from += chunkSize;
-  }
-
-  // 2. Also fetch any converted client follow-ups stored in follow_ups table
-  try {
-    const { data: convertedFUs } = await supabase
-      .from("follow_ups")
-      .select(`
-        *,
-        assigned_profile:profiles!assigned_to (id, full_name, email)
-      `)
-      .not("converted_client_id", "is", null);
-
-    if (convertedFUs && convertedFUs.length > 0) {
-      for (const c of convertedFUs) {
-        if (!allRows.some((r) => r.id === c.id)) {
-          allRows.push(c);
-        }
-      }
-    }
-  } catch (err) {
-    console.error("Error fetching converted follow-ups:", err);
-  }
-
-  const data = allRows;
-
-  // Fetch completer names safely if any follow-up is completed
-  const completerIds = Array.from(
-    new Set((data || []).map((f: any) => f.completed_by).filter(Boolean))
-  ) as string[];
-
-  let completerMap: Record<string, string> = {};
-  if (completerIds.length > 0) {
-    const { data: completers } = await supabase
-      .from("profiles")
-      .select("id, full_name")
-      .in("id", completerIds);
-    if (completers) {
-      completerMap = completers.reduce((acc: any, c: any) => {
-        acc[c.id] = c.full_name;
-        return acc;
-      }, {});
-    }
-  }
-
-  const todayStr = new Date().toISOString().split("T")[0];
-
-  return (data || []).map((f: any) => {
-    const isCompletedOrCancelled = f.status === "Completed" || f.status === "Cancelled";
-    const isOverdue = !isCompletedOrCancelled && f.due_date < todayStr;
-    const diffTime = Math.abs(new Date(todayStr).getTime() - new Date(f.due_date).getTime());
-    const overdueDays = isOverdue ? Math.ceil(diffTime / (1000 * 60 * 60 * 24)) : 0;
-
-    let parsedNotes: any = {};
-    try {
-      if (f.notes && typeof f.notes === "string" && f.notes.startsWith("{")) {
-        parsedNotes = JSON.parse(f.notes);
-      }
-    } catch {}
-
-    const hasActivityLogged =
-      (f.last_follow_up !== "Imported" &&
-        f.last_follow_up !== null &&
-        f.last_follow_up !== undefined &&
-        f.last_follow_up !== "New") ||
-      (Array.isArray(parsedNotes.history) && parsedNotes.history.length > 0);
-
-    const companyName =
-      f.client?.company_name ||
-      f.company_name ||
-      "Client Follow-up";
-
-    const contactPerson =
-      f.contact_person ||
-      f.client?.contact_person ||
-      "-";
-
-    const phone =
-      f.phone ||
-      f.client?.phone ||
-      "-";
-
-    const clientCode =
-      f.client?.client_code ||
-      (f.converted_client_id || f.client_id ? "Client" : "Lead");
-
-    return {
-      id: f.id,
-      clientId: f.converted_client_id || f.client_id || null,
-      companyName,
-      clientCode,
-      clientStatus: f.status === "Converted to Client" || f.client_id ? "Active" : "Lead",
-      contactPerson,
-      phone,
-      assignedToName: f.assigned_name || f.assigned_profile?.full_name || "Assigned Staff",
-      assignedToId: f.assigned_to,
-      title: f.title || `Follow-up: ${companyName}`,
-      followUpType: f.follow_up_type || "General",
-      type: f.follow_up_type || "General",
-      dueDate: f.due_date,
-      dueTime: f.due_time || null,
-      priority: f.priority || "Medium",
-      status: f.status || "Pending",
-      lastFollowUp: f.last_follow_up || "-",
-      notes: f.notes,
-      description: f.notes,
-      completionNotes: f.completion_notes || null,
-      completedAt: f.completed_at ? new Date(f.completed_at).toLocaleString("en-IN") : null,
-      completedByName: f.completed_by ? completerMap[f.completed_by] || null : null,
-      reminderSetting: f.reminder_setting || "none",
-      contactMethod: f.contact_method || "Phone",
-      isOverdue,
-      overdueDays,
-      isLead: !f.converted_client_id && !f.client_id,
-      hasActivityLogged,
-    };
-  });
+  // Follow-ups page manages leads strictly. Client-specific follow-ups belong solely to the Client profile page.
+  // We return an empty array here so that client_follow_ups never pollute the main lead follow-ups pipeline.
+  return [];
 }
 
 /**
@@ -262,13 +106,16 @@ export async function createFollowupAction(
 
   const { data: currentProfile } = await supabase
     .from("profiles")
-    .select("role")
+    .select("role, full_name")
     .eq("id", user.id)
     .single();
 
   const isAdmin = currentProfile?.role === "admin";
 
-  const clientId = formData.get("client_id") as string;
+  const clientId = (formData.get("client_id") as string)?.trim();
+  const isLead = formData.get("is_lead") === "true" || !clientId;
+  const leadId = (formData.get("lead_id") as string)?.trim();
+  const companyName = (formData.get("company_name") as string)?.trim();
   const title = (formData.get("title") as string)?.trim();
   const followUpType = normalizeFollowupType(formData.get("follow_up_type") as string);
   const dueDate = formData.get("due_date") as string;
@@ -277,71 +124,156 @@ export async function createFollowupAction(
   const status = normalizeStatus(formData.get("status") as string);
   const notes = (formData.get("notes") as string)?.trim() || null;
   const contactPerson = (formData.get("contact_person") as string)?.trim() || null;
+  const phone = (formData.get("phone") as string)?.trim() || null;
   const contactMethod = (formData.get("contact_method") as string) || "Phone";
   const reminderSetting = (formData.get("reminder_setting") as string) || "none";
 
   // Assignment logic
   let assignedTo = user.id;
+  let assignedName = currentProfile?.full_name || "Salesperson";
   if (isAdmin) {
     const selectedAssigned = formData.get("assigned_to") as string;
     if (selectedAssigned) {
       assignedTo = selectedAssigned;
+      const { data: assigneeProfile } = await supabase
+        .from("profiles")
+        .select("full_name")
+        .eq("id", assignedTo)
+        .single();
+      if (assigneeProfile?.full_name) {
+        assignedName = assigneeProfile.full_name;
+      }
     }
   }
 
   const fieldErrors: Record<string, string> = {};
   if (!title) fieldErrors.title = "Follow-up title is required.";
-  if (!clientId) fieldErrors.client_id = "Please select a client.";
   if (!dueDate) fieldErrors.due_date = "Due date is required.";
+
+  // A. IF CLIENT ID IS PROVIDED -> SPECIFIC CLIENT FOLLOW-UP (STRICTLY FOR CLIENT PROFILE)
+  if (clientId) {
+    const { data: clientData } = await supabase
+      .from("clients")
+      .select("company_name, client_status")
+      .eq("id", clientId)
+      .single();
+
+    if (clientData?.client_status === "Archived" && !isAdmin) {
+      return { error: "Cannot create follow-ups for archived clients." };
+    }
+
+    const { data: created, error } = await supabase
+      .from("client_follow_ups")
+      .insert({
+        client_id: clientId,
+        converted_client_id: clientId,
+        company_name: clientData?.company_name || null,
+        assigned_to: assignedTo,
+        title,
+        follow_up_type: followUpType,
+        due_date: dueDate,
+        due_time: dueTime,
+        priority,
+        status,
+        notes,
+        contact_person: contactPerson,
+        last_follow_up: "Created",
+        created_by: user.id,
+      })
+      .select("id")
+      .single();
+
+    if (error) {
+      return { error: error.message };
+    }
+
+    await recordAuditLog({
+      actorId: user.id,
+      action: "CREATE",
+      entityType: "follow_up",
+      entityId: created.id,
+      entityName: title,
+      details: {
+        client_id: clientId,
+        client_name: clientData?.company_name,
+        assigned_to: assignedTo,
+        due_date: dueDate,
+        priority,
+      },
+    });
+
+    revalidatePath(`/clients/${clientId}`);
+    revalidatePath("/dashboard");
+    return { success: true };
+  }
+
+  // B. IF NO CLIENT ID -> LEAD FOLLOW-UP (FOR THE FOLLOW-UPS & LEADS PAGE)
+  let targetCompanyName = companyName;
+  let targetContactPerson = contactPerson;
+  let targetPhone = phone;
+
+  if (leadId) {
+    const { data: existingLead } = await supabase
+      .from("follow_ups")
+      .select("*")
+      .eq("id", leadId)
+      .single();
+
+    if (existingLead) {
+      targetCompanyName = existingLead.company_name;
+      targetContactPerson = targetContactPerson || existingLead.contact_person;
+      targetPhone = targetPhone || existingLead.phone;
+    }
+  }
+
+  if (!targetCompanyName) {
+    fieldErrors.company_name = "Company / Lead name is required.";
+    return { error: "Company or Lead name is required.", fieldErrors };
+  }
 
   if (Object.keys(fieldErrors).length > 0) {
     return { error: Object.values(fieldErrors)[0], fieldErrors };
   }
 
-  // Check if client is archived (Admins can override, salespersons cannot)
-  const { data: clientData } = await supabase
-    .from("clients")
-    .select("company_name, client_status")
-    .eq("id", clientId)
-    .single();
-
-  if (clientData?.client_status === "Archived" && !isAdmin) {
-    return { error: "Cannot create follow-ups for archived clients." };
-  }
-
-  const { data: created, error } = await supabase
-    .from("client_follow_ups")
+  const { data: createdLeadFollowup, error: leadErr } = await supabase
+    .from("follow_ups")
     .insert({
-      converted_client_id: clientId,
-      company_name: clientData?.company_name || null,
-      assigned_to: assignedTo,
+      company_name: targetCompanyName,
+      contact_person: targetContactPerson || "-",
+      phone: targetPhone || "-",
       title,
       follow_up_type: followUpType,
       due_date: dueDate,
       due_time: dueTime,
       priority,
-      status,
-      notes,
-      contact_person: contactPerson,
-      last_follow_up: "Created",
+      status: status || "Pending",
+      notes: notes
+        ? JSON.stringify({
+            userNotes: notes,
+            history: [{ date: new Date().toISOString(), action: "Scheduled", notes, outcome: "Scheduled" }],
+          })
+        : null,
+      last_follow_up: "Scheduled",
+      assigned_to: assignedTo,
+      assigned_name: assignedName,
+      converted_client_id: null,
       created_by: user.id,
     })
     .select("id")
     .single();
 
-  if (error) {
-    return { error: error.message };
+  if (leadErr) {
+    return { error: leadErr.message };
   }
 
   await recordAuditLog({
     actorId: user.id,
     action: "CREATE",
     entityType: "follow_up",
-    entityId: created.id,
+    entityId: createdLeadFollowup.id,
     entityName: title,
     details: {
-      client_id: clientId,
-      client_name: clientData?.company_name,
+      company_name: targetCompanyName,
       assigned_to: assignedTo,
       due_date: dueDate,
       priority,
@@ -349,8 +281,6 @@ export async function createFollowupAction(
   });
 
   revalidatePath("/follow-ups");
-  revalidatePath(`/clients/${clientId}`);
-  revalidatePath("/dashboard");
   return { success: true };
 }
 
@@ -789,7 +719,7 @@ export async function completeFollowupAction(
 }
 
 /**
- * Cancel a follow-up
+ * Cancel a follow-up (works for both lead follow-ups and client follow-ups)
  */
 export async function cancelFollowupAction(followupId: string): Promise<FollowupActionState> {
   const supabase = await createClient();
@@ -800,15 +730,34 @@ export async function cancelFollowupAction(followupId: string): Promise<Followup
 
   if (!user) return { error: "Authentication required." };
 
-  const { error } = await supabase
-    .from("client_follow_ups")
-    .update({
-      status: "Cancelled",
-      updated_at: new Date().toISOString(),
-    })
-    .eq("id", followupId);
+  // Check follow_ups first
+  const { data: leadRecord } = await supabase
+    .from("follow_ups")
+    .select("id")
+    .eq("id", followupId)
+    .maybeSingle();
 
-  if (error) return { error: error.message };
+  if (leadRecord) {
+    const { error } = await supabase
+      .from("follow_ups")
+      .update({
+        status: "Cancelled",
+        updated_at: new Date().toISOString(),
+      })
+      .eq("id", followupId);
+
+    if (error) return { error: error.message };
+  } else {
+    const { error } = await supabase
+      .from("client_follow_ups")
+      .update({
+        status: "Cancelled",
+        updated_at: new Date().toISOString(),
+      })
+      .eq("id", followupId);
+
+    if (error) return { error: error.message };
+  }
 
   await recordAuditLog({
     actorId: user.id,
@@ -823,27 +772,46 @@ export async function cancelFollowupAction(followupId: string): Promise<Followup
 }
 
 /**
- * Mark in-progress
+ * Mark in-progress (works for both lead follow-ups and client follow-ups)
  */
 export async function markInProgressFollowupAction(followupId: string): Promise<FollowupActionState> {
   const supabase = await createClient();
 
-  const { error } = await supabase
-    .from("client_follow_ups")
-    .update({
-      status: "In Progress",
-      updated_at: new Date().toISOString(),
-    })
-    .eq("id", followupId);
+  // Check follow_ups first
+  const { data: leadRecord } = await supabase
+    .from("follow_ups")
+    .select("id")
+    .eq("id", followupId)
+    .maybeSingle();
 
-  if (error) return { error: error.message };
+  if (leadRecord) {
+    const { error } = await supabase
+      .from("follow_ups")
+      .update({
+        status: "In Progress",
+        updated_at: new Date().toISOString(),
+      })
+      .eq("id", followupId);
+
+    if (error) return { error: error.message };
+  } else {
+    const { error } = await supabase
+      .from("client_follow_ups")
+      .update({
+        status: "In Progress",
+        updated_at: new Date().toISOString(),
+      })
+      .eq("id", followupId);
+
+    if (error) return { error: error.message };
+  }
 
   revalidatePath("/follow-ups");
   return { success: true };
 }
 
 /**
- * Delete a follow-up (Admin or user's own Pending task)
+ * Delete a follow-up (Admin or user's own Pending task - works on both tables)
  */
 export async function deleteFollowupAction(
   followupId: string,
@@ -865,11 +833,43 @@ export async function deleteFollowupAction(
 
   const isAdmin = currentProfile?.role === "admin";
 
+  // Check follow_ups first
+  const { data: leadRecord } = await supabase
+    .from("follow_ups")
+    .select("title, assigned_to, status")
+    .eq("id", followupId)
+    .maybeSingle();
+
+  if (leadRecord) {
+    if (!isAdmin && leadRecord.assigned_to !== user.id && leadRecord.status !== "Pending") {
+      return { error: "You can only delete your own pending follow-ups." };
+    }
+
+    const { error } = await supabase
+      .from("follow_ups")
+      .delete()
+      .eq("id", followupId);
+
+    if (error) return { error: error.message };
+
+    await recordAuditLog({
+      actorId: user.id,
+      action: "DELETE",
+      entityType: "follow_up",
+      entityId: followupId,
+      entityName: leadRecord.title,
+    });
+
+    revalidatePath("/follow-ups");
+    return { success: true };
+  }
+
+  // Otherwise check client_follow_ups
   const { data: existing } = await supabase
     .from("client_follow_ups")
     .select("title, assigned_to, status")
     .eq("id", followupId)
-    .single();
+    .maybeSingle();
 
   // If not admin, can only delete own pending follow-up
   if (!isAdmin) {
@@ -921,7 +921,7 @@ export async function fetchClientFollowupsAction(clientId: string) {
         *,
         assigned_profile:profiles!assigned_to (id, full_name, email)
       `)
-      .eq("client_id", clientId)
+      .or(`client_id.eq.${clientId},converted_client_id.eq.${clientId}`)
       .order("due_date", { ascending: false }),
     supabase
       .from("follow_ups")
@@ -942,6 +942,7 @@ export async function fetchClientFollowupsAction(clientId: string) {
           assigned_profile:profiles!assigned_to (id, full_name, email)
         `)
         .ilike("company_name", clientInfo.company_name)
+        .not("converted_client_id", "is", null)
         .order("due_date", { ascending: false })
     );
   }

@@ -38,6 +38,8 @@ interface FollowupModalProps {
   defaultPhone?: string;
   defaultAssignedTo?: string;
   isAdmin?: boolean;
+  isLeadMode?: boolean;
+  availableLeads?: any[];
 }
 
 export function CreateFollowupModal({
@@ -52,6 +54,8 @@ export function CreateFollowupModal({
   defaultPhone,
   defaultAssignedTo,
   isAdmin = false,
+  isLeadMode = false,
+  availableLeads = [],
 }: FollowupModalProps) {
   const [mounted, setMounted] = useState(false);
   const isEdit = mode === "edit" && !!initialData?.id;
@@ -69,6 +73,10 @@ export function CreateFollowupModal({
   const [employees, setEmployees] = useState<any[]>([]);
   const [selectedClientId, setSelectedClientId] = useState<string>("");
   const [selectedAssignedTo, setSelectedAssignedTo] = useState<string>("");
+  const [selectedLeadId, setSelectedLeadId] = useState<string>("");
+  const [customCompanyName, setCustomCompanyName] = useState<string>("");
+  const [contactPersonInput, setContactPersonInput] = useState<string>("");
+  const [phoneInput, setPhoneInput] = useState<string>("");
 
   const { success, error: toastError } = useToast();
 
@@ -250,6 +258,53 @@ export function CreateFollowupModal({
                 <input type="hidden" name="client_id" value="" />
               </div>
             </div>
+          ) : isLeadMode && !isEdit ? (
+            <div>
+              <input type="hidden" name="is_lead" value="true" />
+              <input type="hidden" name="lead_id" value={selectedLeadId} />
+              <label className="block text-slate-700 font-semibold mb-1">
+                Select Lead or Enter Company Name *
+              </label>
+              <div className="space-y-2">
+                {availableLeads && availableLeads.length > 0 && (
+                  <select
+                    value={selectedLeadId}
+                    onChange={(e) => {
+                      const id = e.target.value;
+                      setSelectedLeadId(id);
+                      const found = availableLeads.find((l) => l.id === id);
+                      if (found) {
+                        setCustomCompanyName(found.companyName);
+                        if (found.contactPerson && found.contactPerson !== "-") setContactPersonInput(found.contactPerson);
+                        if (found.phone && found.phone !== "-") setPhoneInput(found.phone);
+                      }
+                    }}
+                    className="w-full px-3 py-2 border border-slate-200 rounded-lg text-xs bg-white focus:outline-none focus:border-[#0481A2]"
+                  >
+                    <option value="">-- Choose from existing unconverted leads ({availableLeads.length}) --</option>
+                    {availableLeads.slice(0, 150).map((l: any) => (
+                      <option key={l.id} value={l.id}>
+                        {l.companyName} {l.contactPerson && l.contactPerson !== "-" ? `• ${l.contactPerson}` : ""}
+                      </option>
+                    ))}
+                  </select>
+                )}
+                <input
+                  type="text"
+                  name="company_name"
+                  required
+                  value={customCompanyName}
+                  onChange={(e) => setCustomCompanyName(e.target.value)}
+                  placeholder="Or type prospect / company name..."
+                  className={`w-full px-3 py-2 border rounded-lg text-xs focus:outline-none focus:border-[#0481A2] ${
+                    state?.fieldErrors?.company_name ? "border-red-300 bg-red-50/30" : "border-slate-200"
+                  }`}
+                />
+              </div>
+              <p className="text-[10px] text-slate-500 mt-1">
+                New lead follow-up. This will stay in the Follow-ups &amp; Leads pipeline until converted to a client.
+              </p>
+            </div>
           ) : (
             <div>
               <label className="block text-slate-700 font-semibold mb-1">
@@ -415,10 +470,13 @@ export function CreateFollowupModal({
                 <input
                   type="text"
                   name="contact_person"
-                  defaultValue={resolvedContactPerson}
+                  value={contactPersonInput || undefined}
+                  defaultValue={contactPersonInput ? undefined : resolvedContactPerson}
+                  onChange={(e) => setContactPersonInput(e.target.value)}
                   placeholder="e.g. Rahul (Director)"
                   className="w-full px-3 py-2 border border-slate-200 rounded-lg text-xs focus:outline-none focus:border-[#0481A2]"
                 />
+                <input type="hidden" name="phone" value={phoneInput} />
                 <select
                   name="contact_method"
                   defaultValue={resolvedContactMethod}
