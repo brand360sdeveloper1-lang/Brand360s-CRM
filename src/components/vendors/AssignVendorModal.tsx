@@ -1,11 +1,13 @@
 "use client";
 
 import { useActionState, useEffect, useState, useMemo } from "react";
+import { createPortal } from "react-dom";
 import { UserCheck, X, Loader2, Store, Search, AlertCircle, IndianRupee } from "lucide-react";
 import { assignVendorToClientServiceAction } from "@/app/actions/serviceVendors";
 import { fetchVendorsAction } from "@/app/actions/vendors";
 import { useToast } from "@/components/common/ToastProvider";
 import { formatINR } from "@/lib/utils";
+import { useModalScrollLock } from "@/lib/hooks/useModalScrollLock";
 
 interface AssignVendorModalProps {
   isOpen: boolean;
@@ -28,7 +30,14 @@ export function AssignVendorModal({
   clientName,
   existingVendorIds = [],
 }: AssignVendorModalProps) {
+  const [mounted, setMounted] = useState(false);
   const [state, formAction, isPending] = useActionState(assignVendorToClientServiceAction, null);
+
+  useEffect(() => {
+    setMounted(true);
+  }, []);
+
+  useModalScrollLock(isOpen);
   const [vendors, setVendors] = useState<any[]>([]);
   const [isLoadingVendors, setIsLoadingVendors] = useState(true);
   const [vendorSearch, setVendorSearch] = useState("");
@@ -81,11 +90,19 @@ export function AssignVendorModal({
 
   if (!isOpen) return null;
 
-  return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs">
-      <div className="bg-white rounded-2xl shadow-xl border border-slate-200 max-w-lg w-full overflow-hidden">
+  const modalContent = (
+    <div
+      role="dialog"
+      aria-modal="true"
+      style={{ zIndex: 9999 }}
+      className="fixed inset-0 z-[9999] flex items-center justify-center p-3 sm:p-5 md:py-8 bg-slate-900/60 backdrop-blur-sm overflow-y-auto overscroll-contain animate-in fade-in duration-150"
+    >
+      <div
+        className="bg-white rounded-2xl shadow-2xl border border-slate-200/90 max-w-lg w-full overflow-hidden flex flex-col max-h-[86vh] my-auto animate-in zoom-in-95 duration-150"
+        onClick={(e) => e.stopPropagation()}
+      >
         {/* Header */}
-        <div className="px-6 py-4 border-b border-slate-100 flex items-center justify-between bg-slate-50/50">
+        <div className="px-6 py-4 border-b border-slate-100 flex items-center justify-between bg-white shrink-0 sticky top-0 z-10">
           <div className="flex items-center gap-2.5">
             <div className="w-8 h-8 rounded-lg bg-sky-50 text-[#0481A2] flex items-center justify-center font-bold">
               <UserCheck size={16} />
@@ -277,4 +294,7 @@ export function AssignVendorModal({
       </div>
     </div>
   );
+
+  if (!mounted) return null;
+  return createPortal(modalContent, document.body);
 }

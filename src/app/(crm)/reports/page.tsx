@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, useCallback, useMemo } from "react";
+import { useEffect, useState, useCallback } from "react";
 import {
   fetchComprehensiveReportsAction,
   ComprehensiveReportData,
@@ -8,7 +8,7 @@ import {
 import { ReportsHeader } from "@/components/reports/ReportsHeader";
 import { ReportStatsCards } from "@/components/reports/ReportStatsCards";
 import { ReportsContentTabs } from "@/components/reports/ReportsContentTabs";
-import { Calendar, Filter } from "lucide-react";
+import { Calendar } from "lucide-react";
 import { useToast } from "@/components/common/ToastProvider";
 
 export default function ReportsPage() {
@@ -39,44 +39,135 @@ export default function ReportsPage() {
   const handleExportCsv = () => {
     if (!reportData) return;
 
-    // Build CSV content
-    const rows = [
-      ["Metric", "Value"],
-      ["Total Contract Revenue", reportData.kpis.totalRevenue.toString()],
-      ["Verified Payments Received", reportData.kpis.paymentsReceived.toString()],
-      ["Outstanding Receivables", reportData.kpis.outstandingReceivables.toString()],
-      ["Total Invoiced", reportData.kpis.totalInvoiced.toString()],
-      ["New Clients", reportData.kpis.newClients.toString()],
-      ["Active Services", reportData.kpis.activeServices.toString()],
-      [],
-      ["Billing Month", "Invoiced", "Received", "Outstanding"],
-      ...reportData.monthlyRevenue.map((m) => [
-        m.month,
-        m.invoiced.toString(),
-        m.received.toString(),
-        m.outstanding.toString(),
-      ]),
-      [],
-      ["Employee", "Assigned Clients", "Total Value", "Collected", "Follow-ups"],
-      ...reportData.salespersonPerformance.map((sp) => [
-        sp.name,
-        sp.clientsAssigned.toString(),
-        sp.totalRevenue.toString(),
-        sp.collectedRevenue.toString(),
-        sp.followupsCount.toString(),
-      ]),
-    ];
+    // Helper for safe CSV quoting
+    const escapeCsv = (val: string | number | undefined | null) => {
+      if (val === undefined || val === null) return '""';
+      const str = String(val).replace(/"/g, '""');
+      return `"${str}"`;
+    };
 
-    const csvContent = "data:text/csv;charset=utf-8," + rows.map((e) => e.join(",")).join("\n");
+    const csvLines: string[] = [];
+
+    // 1. KPI Summary
+    csvLines.push("BRAND360s CRM - COMPREHENSIVE BUSINESS REPORT");
+    csvLines.push(`Generated:,"${new Date().toLocaleString()}"`);
+    csvLines.push(`Reporting Period:,"${dateRange}"`);
+    csvLines.push(`User Role:,"${reportData.currentUserRole === "admin" ? "Administrator" : "Employee"}"`);
+    csvLines.push("");
+    csvLines.push("=== EXECUTIVE KPI SUMMARY ===");
+    csvLines.push("Metric,Value");
+    csvLines.push(`Total Amount,${reportData.kpis.totalAmount}`);
+    csvLines.push(`Payment Received,${reportData.kpis.paymentsReceived}`);
+    csvLines.push(`Payment Due,${reportData.kpis.paymentDue}`);
+    csvLines.push(`Total Invoiced,${reportData.kpis.totalInvoiced}`);
+    csvLines.push(`Total Clients,${reportData.kpis.totalClients}`);
+    csvLines.push(`Active Services,${reportData.kpis.activeServices}`);
+    csvLines.push(`Completed Services,${reportData.kpis.completedServices}`);
+    csvLines.push(`Total Follow-ups,${reportData.kpis.totalFollowups}`);
+    csvLines.push(`Collection Rate (%),${reportData.kpis.collectionRate}%`);
+    csvLines.push("");
+
+    // 2. Monthly Financial Breakdown
+    csvLines.push("=== MONTHLY FINANCIAL LEDGER ===");
+    csvLines.push("Billing Month,Invoiced Amount (₹),Received Amount (₹),Payment Due (₹),Collection Rate (%)");
+    reportData.monthlyRevenue.forEach((m) => {
+      csvLines.push(
+        [
+          escapeCsv(m.month),
+          escapeCsv(m.invoiced),
+          escapeCsv(m.received),
+          escapeCsv(m.paymentDue),
+          escapeCsv(`${m.collectionRate}%`),
+        ].join(",")
+      );
+    });
+    csvLines.push("");
+
+    // 3. Employee Performance
+    csvLines.push("=== EMPLOYEE SALES & COLLECTION PERFORMANCE ===");
+    csvLines.push("Employee Name,System Role,Email,Clients Managed,Total Revenue (₹),Collected (₹),Pending Due (₹),Follow-ups,Collection Efficiency (%)");
+    reportData.salespersonPerformance.forEach((sp) => {
+      csvLines.push(
+        [
+          escapeCsv(sp.name),
+          escapeCsv(sp.role),
+          escapeCsv(sp.email),
+          escapeCsv(sp.clientsAssigned),
+          escapeCsv(sp.totalRevenue),
+          escapeCsv(sp.collectedRevenue),
+          escapeCsv(sp.pendingReceivables),
+          escapeCsv(sp.followupsCount),
+          escapeCsv(`${sp.collectionEfficiency}%`),
+        ].join(",")
+      );
+    });
+    csvLines.push("");
+
+    // 4. Service Fulfillment
+    csvLines.push("=== SERVICE FULFILLMENT BREAKDOWN ===");
+    csvLines.push("Service Name,Category,Active Deliverables,Completed,Pending,Renewals Due,Total Value (₹),Completion Rate (%)");
+    reportData.serviceBreakdown.forEach((sb) => {
+      csvLines.push(
+        [
+          escapeCsv(sb.serviceName),
+          escapeCsv(sb.category),
+          escapeCsv(sb.activeCount),
+          escapeCsv(sb.completedCount),
+          escapeCsv(sb.pendingCount),
+          escapeCsv(sb.renewalsDueCount),
+          escapeCsv(sb.totalValue),
+          escapeCsv(`${sb.completionRate}%`),
+        ].join(",")
+      );
+    });
+    csvLines.push("");
+
+    // 5. Client Directory Ledger
+    csvLines.push("=== CLIENT DIRECTORY & FINANCIAL ACCOUNTS ===");
+    csvLines.push("Company Name,Client Code,Assigned Executive,Total Invoiced (₹),Total Received (₹),Balance Due (₹),Services Active,Status,Account Created");
+    (reportData.clientList || []).forEach((c) => {
+      csvLines.push(
+        [
+          escapeCsv(c.companyName),
+          escapeCsv(c.clientCode || "—"),
+          escapeCsv(c.assignedRep),
+          escapeCsv(c.totalInvoiced),
+          escapeCsv(c.totalReceived),
+          escapeCsv(c.balanceDue),
+          escapeCsv(c.servicesCount),
+          escapeCsv(c.status),
+          escapeCsv(c.createdAt),
+        ].join(",")
+      );
+    });
+    csvLines.push("");
+
+    // 6. Follow-ups Channel Distribution
+    if (reportData.followupReport) {
+      csvLines.push("=== FOLLOW-UP & COMMUNICATION CHANNELS ===");
+      csvLines.push("Channel / Activity Type,Tasks Tracked,Share of Pipeline (%)");
+      reportData.followupReport.byType.forEach((bt) => {
+        csvLines.push(
+          [
+            escapeCsv(bt.type),
+            escapeCsv(bt.count),
+            escapeCsv(`${bt.pct}%`),
+          ].join(",")
+        );
+      });
+      csvLines.push("");
+    }
+
+    const csvContent = "data:text/csv;charset=utf-8," + csvLines.join("\n");
     const encodedUri = encodeURI(csvContent);
     const link = document.createElement("a");
     link.setAttribute("href", encodedUri);
-    link.setAttribute("download", `brand360s_crm_report_${dateRange}.csv`);
+    link.setAttribute("download", `brand360s_crm_master_report_${dateRange}.csv`);
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
 
-    toastSuccess("Report Exported", "Summary report CSV generated and downloaded.");
+    toastSuccess("Master Report Exported", "Comprehensive multi-section CSV downloaded.");
   };
 
   return (
@@ -86,6 +177,7 @@ export default function ReportsPage() {
         onRefresh={loadData}
         isLoading={isLoading}
         onExportCsv={handleExportCsv}
+        userRole={reportData?.currentUserRole === "admin" ? "Administrator" : "Employee"}
       />
 
       {/* 2. Date Range Filter Bar */}
@@ -131,6 +223,8 @@ export default function ReportsPage() {
           salespersonPerformance={reportData.salespersonPerformance}
           serviceBreakdown={reportData.serviceBreakdown}
           clientGrowth={reportData.clientGrowth}
+          clientList={reportData.clientList}
+          followupReport={reportData.followupReport}
         />
       )}
     </div>

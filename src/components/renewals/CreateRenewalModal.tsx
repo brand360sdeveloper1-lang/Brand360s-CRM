@@ -1,10 +1,12 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useEffect } from "react";
+import { createPortal } from "react-dom";
 import { formatINR } from "@/lib/utils";
 import { createManualRenewalAction } from "@/app/actions/renewals";
 import { useToast } from "@/components/common/ToastProvider";
 import { X, CalendarPlus, Loader2, Calendar, IndianRupee, FileText } from "lucide-react";
+import { useModalScrollLock } from "@/lib/hooks/useModalScrollLock";
 
 interface CreateRenewalModalProps {
   isOpen: boolean;
@@ -21,7 +23,14 @@ export function CreateRenewalModal({
   clients,
   services,
 }: CreateRenewalModalProps) {
+  const [mounted, setMounted] = useState(false);
   const { success, error: toastError } = useToast();
+
+  useEffect(() => {
+    setMounted(true);
+  }, []);
+
+  useModalScrollLock(isOpen);
   const [selectedClientId, setSelectedClientId] = useState("");
   const [selectedServiceId, setSelectedServiceId] = useState("");
   const [renewalStartDate, setRenewalStartDate] = useState(new Date().toISOString().split("T")[0]);
@@ -108,10 +117,20 @@ export function CreateRenewalModal({
     }
   };
 
-  return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/40 backdrop-blur-xs">
-      <div className="bg-white rounded-2xl shadow-xl border border-slate-100 max-w-md w-full overflow-hidden animate-in fade-in zoom-in-95 duration-150">
-        <div className="flex items-center justify-between p-4 border-b border-slate-100 bg-[#243E76] text-white">
+  if (!isOpen) return null;
+
+  const modalContent = (
+    <div
+      role="dialog"
+      aria-modal="true"
+      style={{ zIndex: 9999 }}
+      className="fixed inset-0 z-[9999] flex items-center justify-center p-3 sm:p-5 md:py-8 bg-slate-900/60 backdrop-blur-sm overflow-y-auto overscroll-contain animate-in fade-in duration-150"
+    >
+      <div
+        className="bg-white rounded-2xl shadow-2xl border border-slate-200/90 max-w-md w-full overflow-hidden flex flex-col max-h-[86vh] my-auto animate-in zoom-in-95 duration-150"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <div className="flex items-center justify-between p-4 border-b border-slate-100 bg-[#243E76] text-white shrink-0 sticky top-0 z-10">
           <div className="flex items-center gap-2">
             <CalendarPlus size={18} className="text-[#0481A2]" />
             <h2 className="text-sm font-bold">Create Service Renewal</h2>
@@ -260,5 +279,8 @@ export function CreateRenewalModal({
       </div>
     </div>
   );
+
+  if (!mounted) return null;
+  return createPortal(modalContent, document.body);
 }
 

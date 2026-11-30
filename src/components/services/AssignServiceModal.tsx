@@ -1,6 +1,7 @@
 "use client";
 
 import { useActionState, useEffect, useState, useRef, useTransition, DragEvent, ChangeEvent } from "react";
+import { createPortal } from "react-dom";
 import {
   Plus,
   X,
@@ -17,6 +18,7 @@ import {
 import { assignClientServiceAction, fetchServicesCatalogAction } from "@/app/actions/services";
 import { fetchSalespeopleAction } from "@/app/actions/clients";
 import { useToast } from "@/components/common/ToastProvider";
+import { useModalScrollLock } from "@/lib/hooks/useModalScrollLock";
 import { WORKFLOW_OPTIONS, getServiceFulfillmentPreset } from "@/lib/services/fulfillment-workflows";
 import {
   BRAND360_CATEGORIES,
@@ -53,8 +55,15 @@ export function AssignServiceModal({
   clientId,
   clientName,
 }: AssignServiceModalProps) {
+  const [mounted, setMounted] = useState(false);
   const [state, formAction, isServerPending] = useActionState(assignClientServiceAction, null);
   const [isPending, startTransition] = useTransition();
+
+  useEffect(() => {
+    setMounted(true);
+  }, []);
+
+  useModalScrollLock(isOpen);
   const [catalog, setCatalog] = useState<any[]>([]);
   const [salespeople, setSalespeople] = useState<any[]>([]);
   const [selectedCatalogItem, setSelectedCatalogItem] = useState<any>(null);
@@ -329,11 +338,19 @@ export function AssignServiceModal({
 
   if (!isOpen) return null;
 
-  return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs animate-in fade-in duration-150">
-      <div className="bg-white rounded-2xl shadow-xl border border-slate-200 max-w-xl w-full overflow-hidden flex flex-col max-h-[92vh]">
+  const modalContent = (
+    <div
+      role="dialog"
+      aria-modal="true"
+      style={{ zIndex: 9999 }}
+      className="fixed inset-0 z-[9999] flex items-center justify-center p-3 sm:p-5 md:py-6 bg-slate-900/60 backdrop-blur-sm overflow-y-auto overscroll-contain animate-in fade-in duration-150"
+    >
+      <div
+        className="bg-white rounded-2xl shadow-2xl border border-slate-200/90 max-w-xl w-full overflow-hidden flex flex-col max-h-[86vh] my-auto animate-in zoom-in-95 duration-150"
+        onClick={(e) => e.stopPropagation()}
+      >
         {/* Header */}
-        <div className="px-6 py-4 border-b border-slate-100 flex items-center justify-between bg-slate-50/70">
+        <div className="px-6 py-4 border-b border-slate-100 flex items-center justify-between bg-white shrink-0 sticky top-0 z-10">
           <div className="flex items-center gap-3">
             <div className="w-9 h-9 rounded-xl bg-sky-50 text-[#0481A2] flex items-center justify-center font-bold border border-sky-100">
               <Layers size={18} />
@@ -344,6 +361,7 @@ export function AssignServiceModal({
             </div>
           </div>
           <button
+            type="button"
             onClick={onClose}
             className="text-slate-400 hover:text-slate-700 p-1.5 rounded-lg hover:bg-slate-100 transition-colors cursor-pointer"
             title="Close"
@@ -861,4 +879,7 @@ export function AssignServiceModal({
       </div>
     </div>
   );
+
+  if (!mounted) return null;
+  return createPortal(modalContent, document.body);
 }

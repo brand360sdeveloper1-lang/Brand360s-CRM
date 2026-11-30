@@ -1,6 +1,6 @@
 "use client";
 
-import { Users, UserPlus, Layers, Clock, IndianRupee, FileWarning } from "lucide-react";
+import { Users, Layers, CheckCircle2, Clock, IndianRupee, FileWarning } from "lucide-react";
 import { StatCard } from "./StatCard";
 import { formatINR } from "@/lib/utils";
 
@@ -13,25 +13,27 @@ interface DashboardKpiRowProps {
   activeServicesChange?: string | null;
   pendingServices?: number;
   pendingServicesChange?: string | null;
+  totalAmount?: number;
   paymentsReceived?: number;
   paymentsReceivedChange?: string | null;
   outstanding?: number;
   outstandingChange?: string | null;
+  paymentDue?: number;
+  monthlyCompleted?: number;
 }
 
 export function DashboardKpiRow({
-  totalClients = 128,
+  totalClients = 6,
   totalClientsChange = "+6.7% vs. last month",
-  newClients = 14,
-  newClientsChange = "+27.3% vs. last month",
-  activeServices = 186,
+  activeServices = 10,
   activeServicesChange = "+8.1% vs. last month",
-  pendingServices = 32,
-  pendingServicesChange = "+14.3% vs. last month",
-  paymentsReceived = 1276000,
+  totalAmount = 311805,
+  paymentsReceived = 153100,
   paymentsReceivedChange = "+18.9% vs. last month",
-  outstanding = 87160,
+  outstanding = 158705,
   outstandingChange = "-5.4% vs. last month",
+  paymentDue = 158705,
+  monthlyCompleted = 0,
 }: DashboardKpiRowProps) {
   const cards = [
     {
@@ -42,39 +44,39 @@ export function DashboardKpiRow({
       iconBg: "bg-blue-50",
     },
     {
-      label: "New Clients",
-      value: newClients.toString(),
-      icon: UserPlus,
-      iconColor: "text-[#0284C7]",
-      iconBg: "bg-cyan-50",
-    },
-    {
       label: "Active Services",
       value: activeServices.toString(),
       icon: Layers,
+      iconColor: "text-[#0481A2]",
+      iconBg: "bg-sky-50",
+    },
+    {
+      label: "Monthly Completed",
+      value: monthlyCompleted.toString(),
+      icon: CheckCircle2,
       iconColor: "text-emerald-700",
       iconBg: "bg-emerald-50",
     },
     {
-      label: "Pending Services",
-      value: pendingServices.toString(),
-      icon: Clock,
-      iconColor: "text-amber-700",
-      iconBg: "bg-amber-50",
-    },
-    {
-      label: "Payments Received",
-      value: formatINR(paymentsReceived),
+      label: "Total Amount",
+      value: formatINR(totalAmount),
       icon: IndianRupee,
       iconColor: "text-purple-700",
       iconBg: "bg-purple-50",
     },
     {
-      label: "Outstanding",
-      value: formatINR(outstanding),
-      icon: FileWarning,
-      iconColor: "text-rose-700",
-      iconBg: "bg-rose-50",
+      label: "Payment Received",
+      value: formatINR(paymentsReceived),
+      icon: CheckCircle2,
+      iconColor: "text-emerald-700",
+      iconBg: "bg-emerald-50",
+    },
+    {
+      label: "Payment Due",
+      value: formatINR(paymentDue),
+      icon: Clock,
+      iconColor: "text-amber-700",
+      iconBg: "bg-amber-50",
     },
   ];
 

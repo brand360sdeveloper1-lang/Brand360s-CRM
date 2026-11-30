@@ -1,6 +1,7 @@
 "use client";
 
 import { useActionState, useEffect, useState, useRef } from "react";
+import { createPortal } from "react-dom";
 import { useRouter } from "next/navigation";
 import {
   X,
@@ -20,6 +21,7 @@ import {
 } from "lucide-react";
 import { createClientAction, fetchSalespeopleAction, CreateClientState } from "@/app/actions/clients";
 import { useToast } from "@/components/common/ToastProvider";
+import { useModalScrollLock } from "@/lib/hooks/useModalScrollLock";
 
 interface AdditionalContact {
   id: string;
@@ -36,10 +38,17 @@ interface AddClientModalProps {
 }
 
 export function AddClientModal({ isOpen, onClose, onSuccess }: AddClientModalProps) {
+  const [mounted, setMounted] = useState(false);
   const router = useRouter();
   const { success, error: toastError } = useToast();
   const [state, formAction, isPending] = useActionState(createClientAction, null);
   const handledStateRef = useRef<CreateClientState | null>(null);
+
+  useEffect(() => {
+    setMounted(true);
+  }, []);
+
+  useModalScrollLock(isOpen);
 
   // Form Fields State
   const [companyName, setCompanyName] = useState("");
@@ -150,11 +159,21 @@ export function AddClientModal({ isOpen, onClose, onSuccess }: AddClientModalPro
     setBillingEmail(email);
   };
 
-  return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-900/60 backdrop-blur-xs overflow-y-auto">
-      <div className="bg-white rounded-2xl shadow-2xl border border-slate-200 w-full max-w-4xl my-auto overflow-hidden flex flex-col max-h-[92vh]">
+  if (!isOpen) return null;
+
+  const modalContent = (
+    <div
+      role="dialog"
+      aria-modal="true"
+      style={{ zIndex: 9999 }}
+      className="fixed inset-0 z-[9999] flex items-center justify-center p-3 sm:p-5 md:py-8 bg-slate-900/60 backdrop-blur-sm overflow-y-auto overscroll-contain animate-in fade-in duration-150"
+    >
+      <div
+        className="bg-white rounded-2xl shadow-2xl border border-slate-200/90 w-full max-w-4xl overflow-hidden flex flex-col max-h-[86vh] my-auto animate-in zoom-in-95 duration-150"
+        onClick={(e) => e.stopPropagation()}
+      >
         {/* Modal Header */}
-        <div className="px-6 py-4 border-b border-slate-200 flex items-center justify-between bg-gradient-to-r from-[#243E76]/5 via-white to-white shrink-0">
+        <div className="px-6 py-4 border-b border-slate-200 flex items-center justify-between bg-white shrink-0 sticky top-0 z-10">
           <div className="flex items-center gap-3">
             <div className="w-10 h-10 rounded-xl bg-[#243E76]/10 text-[#243E76] flex items-center justify-center shadow-2xs">
               <Building2 size={20} />
@@ -748,5 +767,8 @@ export function AddClientModal({ isOpen, onClose, onSuccess }: AddClientModalPro
       </div>
     </div>
   );
+
+  if (!mounted) return null;
+  return createPortal(modalContent, document.body);
 }
 

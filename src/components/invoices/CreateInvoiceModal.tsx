@@ -1,6 +1,7 @@
 "use client";
 
 import { useActionState, useEffect, useState, useRef, useMemo } from "react";
+import { createPortal } from "react-dom";
 import { FileText, X, Loader2, IndianRupee, Calendar, AlertTriangle, ShieldCheck, CheckCircle2 } from "lucide-react";
 import { createInvoiceAction } from "@/app/actions/invoices";
 import { fetchClientsAction } from "@/app/actions/clients";
@@ -10,6 +11,7 @@ import {
   EligibleServiceForInvoice,
 } from "@/app/actions/client-eligible-services";
 import { formatINR } from "@/lib/utils";
+import { useModalScrollLock } from "@/lib/hooks/useModalScrollLock";
 
 interface CreateInvoiceModalProps {
   isOpen: boolean;
@@ -32,7 +34,14 @@ export function CreateInvoiceModal({
   defaultDescription,
   defaultAmount,
 }: CreateInvoiceModalProps) {
+  const [mounted, setMounted] = useState(false);
   const [state, formAction, isPending] = useActionState(createInvoiceAction, null);
+
+  useEffect(() => {
+    setMounted(true);
+  }, []);
+
+  useModalScrollLock(isOpen);
   const handledStateRef = useRef<any>(null);
   const [clients, setClients] = useState<any[]>([]);
 
@@ -213,11 +222,21 @@ export function CreateInvoiceModal({
 
   const selectedServiceObj = services.find((s) => s.id === selectedServiceId);
 
-  return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-900/60 backdrop-blur-xs">
-      <div className="bg-white rounded-2xl shadow-2xl border border-slate-200 max-w-lg w-full max-h-[90vh] flex flex-col overflow-hidden animate-in fade-in zoom-in-95 duration-150">
+  if (!isOpen) return null;
+
+  const modalContent = (
+    <div
+      role="dialog"
+      aria-modal="true"
+      style={{ zIndex: 9999 }}
+      className="fixed inset-0 z-[9999] flex items-center justify-center p-3 sm:p-5 md:py-8 bg-slate-900/60 backdrop-blur-sm overflow-y-auto overscroll-contain animate-in fade-in duration-150"
+    >
+      <div
+        className="bg-white rounded-2xl shadow-2xl border border-slate-200/90 max-w-lg w-full max-h-[86vh] my-auto flex flex-col overflow-hidden animate-in zoom-in-95 duration-150"
+        onClick={(e) => e.stopPropagation()}
+      >
         {/* Header - Sticky at top */}
-        <div className="px-6 py-4 border-b border-slate-100 flex items-center justify-between bg-slate-50/80 shrink-0">
+        <div className="px-6 py-4 border-b border-slate-100 flex items-center justify-between bg-white shrink-0 sticky top-0 z-10">
           <div className="flex items-center gap-2.5">
             <div className="w-8 h-8 rounded-lg bg-sky-50 text-[#0481A2] flex items-center justify-center font-bold shadow-2xs">
               <FileText size={16} />
@@ -525,4 +544,7 @@ export function CreateInvoiceModal({
     </div>
   </div>
   );
+
+  if (!mounted) return null;
+  return createPortal(modalContent, document.body);
 }

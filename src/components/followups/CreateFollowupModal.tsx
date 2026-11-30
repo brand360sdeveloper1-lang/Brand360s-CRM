@@ -1,10 +1,12 @@
 "use client";
 
 import { useActionState, useEffect, useState, useRef } from "react";
+import { createPortal } from "react-dom";
 import { CheckSquare, X, Loader2, Calendar, Clock, AlertTriangle, User, Phone, Bell, Building2, Briefcase } from "lucide-react";
 import { createFollowupAction, updateFollowupAction } from "@/app/actions/followups";
 import { fetchClientsAction, fetchSalespeopleAction } from "@/app/actions/clients";
 import { useToast } from "@/components/common/ToastProvider";
+import { useModalScrollLock } from "@/lib/hooks/useModalScrollLock";
 
 const FOLLOWUP_TYPES = [
   "Phone Call",
@@ -111,8 +113,15 @@ export function CreateFollowupModal({
   onAddProspectFollowup,
   employeesList,
 }: FollowupModalProps) {
+  const [mounted, setMounted] = useState(false);
   const isEdit = mode === "edit" && !!initialData?.id;
   const actionToUse = isEdit ? updateFollowupAction : createFollowupAction;
+
+  useEffect(() => {
+    setMounted(true);
+  }, []);
+
+  useModalScrollLock(isOpen);
   const [state, formAction, isPending] = useActionState(actionToUse, null);
   const handledStateRef = useRef<any>(null);
 
@@ -267,11 +276,21 @@ export function CreateFollowupModal({
     }
   };
 
-  return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-xs animate-in fade-in duration-150">
-      <div className="bg-white rounded-2xl max-w-xl w-full shadow-2xl border border-slate-200 overflow-hidden flex flex-col max-h-[92vh]">
+  if (!isOpen) return null;
+
+  const modalContent = (
+    <div
+      role="dialog"
+      aria-modal="true"
+      style={{ zIndex: 9999 }}
+      className="fixed inset-0 z-[9999] flex items-center justify-center p-3 sm:p-5 md:py-8 bg-slate-900/60 backdrop-blur-sm overflow-y-auto overscroll-contain animate-in fade-in duration-150"
+    >
+      <div
+        className="bg-white rounded-2xl shadow-2xl border border-slate-200/90 max-w-xl w-full overflow-hidden flex flex-col max-h-[86vh] my-auto animate-in zoom-in-95 duration-150"
+        onClick={(e) => e.stopPropagation()}
+      >
         {/* Header */}
-        <div className="p-4 sm:p-5 flex items-start gap-3 border-b border-slate-100 bg-[#F0F8FA]">
+        <div className="p-4 sm:p-5 flex items-start gap-3 border-b border-slate-100 bg-white shrink-0 sticky top-0 z-10">
           <div className="p-2.5 bg-[#E0F2F7] text-[#0481A2] rounded-xl shrink-0">
             <CheckSquare size={20} />
           </div>
@@ -548,4 +567,7 @@ export function CreateFollowupModal({
       </div>
     </div>
   );
+
+  if (!mounted) return null;
+  return createPortal(modalContent, document.body);
 }

@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useRef, useEffect, DragEvent, ChangeEvent } from "react";
+import { createPortal } from "react-dom";
 import {
   X,
   UploadCloud,
@@ -13,6 +14,7 @@ import {
 } from "lucide-react";
 import { uploadClientServiceDocumentAction } from "@/app/actions/documents";
 import { useToast } from "@/components/common/ToastProvider";
+import { useModalScrollLock } from "@/lib/hooks/useModalScrollLock";
 import {
   useDocumentCompression,
   DOCUMENT_COMPRESSION_CONFIG,
@@ -39,6 +41,7 @@ export function UploadServiceDeliverableModal({
   serviceName,
   clientName,
 }: UploadServiceDeliverableModalProps) {
+  const [mounted, setMounted] = useState(false);
   const [deliverableType, setDeliverableType] = useState<string>("GST Certificate");
   const [selectedFiles, setSelectedFiles] = useState<
     { file: File; previewUrl?: string; id: string }[]
@@ -48,6 +51,12 @@ export function UploadServiceDeliverableModal({
   const fileInputRef = useRef<HTMLInputElement>(null);
   const { success, error: toastError, info } = useToast();
   const { requestCompression, compressionModalProps } = useDocumentCompression();
+
+  useEffect(() => {
+    setMounted(true);
+  }, []);
+
+  useModalScrollLock(isOpen);
 
   // Smartly suggest default deliverable type based on service name
   useEffect(() => {
@@ -226,11 +235,21 @@ export function UploadServiceDeliverableModal({
     return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
   };
 
-  return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs">
-      <div className="bg-white rounded-2xl shadow-xl border border-slate-200 max-w-lg w-full overflow-hidden flex flex-col max-h-[90vh]">
+  if (!isOpen) return null;
+
+  const modalContent = (
+    <div
+      role="dialog"
+      aria-modal="true"
+      style={{ zIndex: 9999 }}
+      className="fixed inset-0 z-[9999] flex items-center justify-center p-3 sm:p-5 md:py-8 bg-slate-900/60 backdrop-blur-sm overflow-y-auto overscroll-contain animate-in fade-in duration-150"
+    >
+      <div
+        className="bg-white rounded-2xl shadow-2xl border border-slate-200/90 max-w-lg w-full overflow-hidden flex flex-col max-h-[86vh] my-auto animate-in zoom-in-95 duration-150"
+        onClick={(e) => e.stopPropagation()}
+      >
         {/* Simple & Clean Header */}
-        <div className="px-6 py-4 border-b border-slate-100 flex items-center justify-between bg-slate-50/50">
+        <div className="px-6 py-4 border-b border-slate-100 flex items-center justify-between bg-white shrink-0 sticky top-0 z-10">
           <div className="flex items-center gap-2.5">
             <div className="w-8 h-8 rounded-lg bg-sky-50 text-[#0481A2] flex items-center justify-center font-bold">
               <FileUp size={16} />
@@ -244,6 +263,7 @@ export function UploadServiceDeliverableModal({
             </div>
           </div>
           <button
+            type="button"
             onClick={onClose}
             className="text-slate-400 hover:text-slate-700 p-1 rounded-lg transition-colors cursor-pointer"
             title="Close"
@@ -427,4 +447,7 @@ export function UploadServiceDeliverableModal({
       <DocumentCompressionModal {...compressionModalProps} />
     </div>
   );
+
+  if (!mounted) return null;
+  return createPortal(modalContent, document.body);
 }

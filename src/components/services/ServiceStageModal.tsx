@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState, useRef } from "react";
+import { createPortal } from "react-dom";
 import {
   X,
   CheckCircle2,
@@ -18,6 +19,7 @@ import {
 } from "lucide-react";
 import { formatINR, cn } from "@/lib/utils";
 import { useToast } from "@/components/common/ToastProvider";
+import { useModalScrollLock } from "@/lib/hooks/useModalScrollLock";
 import {
   fetchServiceStageDetailsAction,
   updateServiceFulfillmentStageAction,
@@ -38,6 +40,7 @@ export function ServiceStageModal({
   serviceId,
   onSuccess,
 }: ServiceStageModalProps) {
+  const [mounted, setMounted] = useState(false);
   const [data, setData] = useState<StageManagementData | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -48,6 +51,12 @@ export function ServiceStageModal({
 
   const { success, error: toastError } = useToast();
   const reqIdRef = useRef(0);
+
+  useEffect(() => {
+    setMounted(true);
+  }, []);
+
+  useModalScrollLock(isOpen);
 
   const loadDetails = () => {
     if (!serviceId) return;
@@ -213,11 +222,21 @@ export function ServiceStageModal({
       ? data?.stages[currentIdx + 1]
       : null;
 
-  return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs select-none">
-      <div className="bg-white rounded-2xl shadow-2xl border border-slate-200 max-w-2xl w-full overflow-hidden flex flex-col max-h-[92vh] animate-in fade-in-0 zoom-in-95 duration-150">
+  if (!isOpen) return null;
+
+  const modalContent = (
+    <div
+      role="dialog"
+      aria-modal="true"
+      style={{ zIndex: 9999 }}
+      className="fixed inset-0 z-[9999] flex items-center justify-center p-3 sm:p-5 md:py-8 bg-slate-900/60 backdrop-blur-sm overflow-y-auto overscroll-contain animate-in fade-in duration-150 select-none"
+    >
+      <div
+        className="bg-white rounded-2xl shadow-2xl border border-slate-200/90 max-w-2xl w-full overflow-hidden flex flex-col max-h-[86vh] my-auto animate-in zoom-in-95 duration-150"
+        onClick={(e) => e.stopPropagation()}
+      >
         {/* Modal Header */}
-        <div className="px-6 py-4 bg-gradient-to-r from-slate-50 via-white to-sky-50/50 border-b border-slate-200/80 flex items-center justify-between">
+        <div className="px-6 py-4 bg-white border-b border-slate-200/80 flex items-center justify-between shrink-0 sticky top-0 z-10">
           <div className="min-w-0">
             <div className="flex items-center gap-2">
               <h3 className="text-base font-bold text-slate-900 truncate">
@@ -505,5 +524,8 @@ export function ServiceStageModal({
       </div>
     </div>
   );
+
+  if (!mounted) return null;
+  return createPortal(modalContent, document.body);
 }
 

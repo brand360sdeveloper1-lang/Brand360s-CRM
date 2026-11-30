@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState, useEffect, useTransition } from "react";
+import { createPortal } from "react-dom";
 import {
   Edit3,
   X,
@@ -18,6 +19,7 @@ import { editClientServiceAction } from "@/app/actions/services";
 import { fetchSalespeopleAction } from "@/app/actions/clients";
 import { WORKFLOW_OPTIONS, getServiceFulfillmentPreset } from "@/lib/services/fulfillment-workflows";
 import type { DetailedServiceData } from "@/app/actions/client-detailed-services";
+import { useModalScrollLock } from "@/lib/hooks/useModalScrollLock";
 
 interface EditServiceModalProps {
   isOpen: boolean;
@@ -32,7 +34,14 @@ export function EditServiceModal({
   service,
   onSuccess,
 }: EditServiceModalProps) {
+  const [mounted, setMounted] = useState(false);
   const [salespeople, setSalespeople] = useState<{ id: string; full_name: string }[]>([]);
+
+  useEffect(() => {
+    setMounted(true);
+  }, []);
+
+  useModalScrollLock(isOpen);
   const [serviceName, setServiceName] = useState(service.serviceName);
   const [serviceCategory, setServiceCategory] = useState(service.serviceCategory || "General");
   const [serviceFee, setServiceFee] = useState<number>(service.serviceFee || 0);
@@ -172,11 +181,21 @@ export function EditServiceModal({
 
   const totalContract = (Number(serviceFee) || 0) + (Number(govtFee) || 0);
 
-  return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs animate-in fade-in duration-150">
-      <div className="bg-white rounded-2xl shadow-2xl border border-slate-200 max-w-xl w-full overflow-hidden flex flex-col max-h-[92vh]">
+  if (!isOpen) return null;
+
+  const modalContent = (
+    <div
+      role="dialog"
+      aria-modal="true"
+      style={{ zIndex: 9999 }}
+      className="fixed inset-0 z-[9999] flex items-center justify-center p-3 sm:p-5 md:py-8 bg-slate-900/60 backdrop-blur-sm overflow-y-auto overscroll-contain animate-in fade-in duration-150"
+    >
+      <div
+        className="bg-white rounded-2xl shadow-2xl border border-slate-200/90 max-w-xl w-full overflow-hidden flex flex-col max-h-[86vh] my-auto animate-in zoom-in-95 duration-150"
+        onClick={(e) => e.stopPropagation()}
+      >
         {/* Header */}
-        <div className="px-6 py-4 border-b border-slate-100 flex items-center justify-between bg-slate-50/70">
+        <div className="px-6 py-4 border-b border-slate-100 flex items-center justify-between bg-white shrink-0 sticky top-0 z-10">
           <div className="flex items-center gap-3">
             <div className="w-9 h-9 rounded-xl bg-sky-50 text-[#0481A2] flex items-center justify-center font-bold border border-sky-100">
               <Edit3 size={18} />
@@ -465,5 +484,8 @@ export function EditServiceModal({
       </div>
     </div>
   );
+
+  if (!mounted) return null;
+  return createPortal(modalContent, document.body);
 }
 

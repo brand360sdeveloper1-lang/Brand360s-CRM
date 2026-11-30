@@ -1,8 +1,10 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useState, useEffect } from "react";
+import { createPortal } from "react-dom";
 import { AlertTriangle, Trash2, Archive, Loader2, X, Ban, FileText, CheckCircle2, Layers, Receipt } from "lucide-react";
 import type { DeleteClientCheckResult } from "@/app/actions/client-delete";
+import { useModalScrollLock } from "@/lib/hooks/useModalScrollLock";
 
 interface DeleteConfirmationModalProps {
   isOpen: boolean;
@@ -34,11 +36,18 @@ export function DeleteConfirmationModal({
   depCheck,
   onVoidAndArchive,
 }: DeleteConfirmationModalProps) {
+  const [mounted, setMounted] = useState(false);
   const [matchInput, setMatchInput] = useState("");
   const [isDeleting, setIsDeleting] = useState(false);
   const [isArchiving, setIsArchiving] = useState(false);
   const [isVoiding, setIsVoiding] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    setMounted(true);
+  }, []);
+
+  useModalScrollLock(isOpen);
 
   if (!isOpen) return null;
 
@@ -89,11 +98,21 @@ export function DeleteConfirmationModal({
 
   const isIssuedNoPayments = depCheck?.ruleCategory === "ISSUED_NO_PAYMENTS";
 
-  return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-xs animate-in fade-in duration-150">
-      <div className="bg-white rounded-2xl max-w-lg w-full shadow-2xl border border-slate-200 overflow-hidden">
+  if (!isOpen) return null;
+
+  const modalContent = (
+    <div
+      role="dialog"
+      aria-modal="true"
+      style={{ zIndex: 9999 }}
+      className="fixed inset-0 z-[9999] flex items-center justify-center p-3 sm:p-5 md:py-8 bg-slate-900/60 backdrop-blur-sm overflow-y-auto overscroll-contain animate-in fade-in duration-150"
+    >
+      <div
+        className="bg-white rounded-2xl shadow-2xl border border-slate-200/90 max-w-lg w-full overflow-hidden flex flex-col max-h-[86vh] my-auto animate-in zoom-in-95 duration-150"
+        onClick={(e) => e.stopPropagation()}
+      >
         {/* Header */}
-        <div className={`p-5 flex items-start gap-3 border-b border-slate-100 ${isArchivingOnly ? "bg-amber-50/60" : "bg-red-50/40"}`}>
+        <div className={`p-5 flex items-start gap-3 border-b border-slate-100 shrink-0 sticky top-0 z-10 ${isArchivingOnly ? "bg-amber-50" : "bg-white"}`}>
           <div className={`p-2.5 rounded-xl shrink-0 ${isArchivingOnly ? "bg-amber-100 text-amber-700" : "bg-red-100 text-red-600"}`}>
             {isArchivingOnly ? <Archive size={20} /> : <AlertTriangle size={20} />}
           </div>
@@ -237,5 +256,8 @@ export function DeleteConfirmationModal({
       </div>
     </div>
   );
+
+  if (!mounted) return null;
+  return createPortal(modalContent, document.body);
 }
 

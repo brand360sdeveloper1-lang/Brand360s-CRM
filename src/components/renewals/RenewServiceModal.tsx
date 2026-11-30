@@ -1,10 +1,12 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useEffect } from "react";
+import { createPortal } from "react-dom";
 import { RenewalItem, processServiceRenewalAction } from "@/app/actions/renewals";
 import { formatINR } from "@/lib/utils";
 import { useToast } from "@/components/common/ToastProvider";
 import { X, RefreshCw, Loader2, Calendar, FileText } from "lucide-react";
+import { useModalScrollLock } from "@/lib/hooks/useModalScrollLock";
 
 interface RenewServiceModalProps {
   renewal: RenewalItem | null;
@@ -19,8 +21,15 @@ export function RenewServiceModal({
   onClose,
   onSuccess,
 }: RenewServiceModalProps) {
+  const [mounted, setMounted] = useState(false);
   const { success, error: toastError } = useToast();
   const [isSubmitting, setIsSubmitting] = useState(false);
+
+  useEffect(() => {
+    setMounted(true);
+  }, []);
+
+  useModalScrollLock(isOpen);
 
   // Default next renewal date to 1 year ahead
   const defaultNextDate = () => {
@@ -67,10 +76,20 @@ export function RenewServiceModal({
     }
   };
 
-  return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/40 backdrop-blur-xs">
-      <div className="bg-white rounded-2xl shadow-xl border border-slate-100 max-w-md w-full overflow-hidden animate-in fade-in zoom-in-95 duration-150">
-        <div className="flex items-center justify-between p-4 border-b border-slate-100 bg-[#243E76] text-white">
+  if (!isOpen) return null;
+
+  const modalContent = (
+    <div
+      role="dialog"
+      aria-modal="true"
+      style={{ zIndex: 9999 }}
+      className="fixed inset-0 z-[9999] flex items-center justify-center p-3 sm:p-5 md:py-8 bg-slate-900/60 backdrop-blur-sm overflow-y-auto overscroll-contain animate-in fade-in duration-150"
+    >
+      <div
+        className="bg-white rounded-2xl shadow-2xl border border-slate-200/90 max-w-md w-full overflow-hidden flex flex-col max-h-[86vh] my-auto animate-in zoom-in-95 duration-150"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <div className="flex items-center justify-between p-4 border-b border-slate-100 bg-[#243E76] text-white shrink-0 sticky top-0 z-10">
           <div className="flex items-center gap-2">
             <RefreshCw size={18} className="text-[#0481A2]" />
             <h2 className="text-sm font-bold">Renew Client Service</h2>
@@ -212,4 +231,7 @@ export function RenewServiceModal({
       </div>
     </div>
   );
+
+  if (!mounted) return null;
+  return createPortal(modalContent, document.body);
 }

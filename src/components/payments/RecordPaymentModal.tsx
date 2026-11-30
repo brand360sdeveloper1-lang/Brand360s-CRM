@@ -8,6 +8,7 @@ import { fetchClientsAction, fetchClientContractSummaryAction } from "@/app/acti
 import { autoGenerateInvoiceForClientAction } from "@/app/actions/invoices";
 import { formatINR } from "@/lib/utils";
 import { useToast } from "@/components/common/ToastProvider";
+import { useModalScrollLock } from "@/lib/hooks/useModalScrollLock";
 
 interface AllocationLine {
   id: string; // temp key
@@ -44,6 +45,7 @@ export function RecordPaymentModal({
   defaultAmount,
   availableInstallments = [],
 }: RecordPaymentModalProps) {
+  useModalScrollLock(isOpen);
   const [state, formAction, isPending] = useActionState(recordPaymentAction, null);
   const handledStateRef = useRef<any>(null);
   const [clients, setClients] = useState<any[]>([]);
@@ -324,10 +326,18 @@ export function RecordPaymentModal({
   if (!isOpen || typeof document === "undefined") return null;
 
   return createPortal(
-    <div className="fixed inset-0 z-[9999] flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs">
-      <div className="bg-white rounded-2xl shadow-xl border border-slate-200 max-w-lg w-full overflow-hidden max-h-[92vh] flex flex-col">
+    <div
+      role="dialog"
+      aria-modal="true"
+      style={{ zIndex: 9999 }}
+      className="fixed inset-0 z-[9999] flex items-center justify-center p-3 sm:p-5 md:py-8 bg-slate-900/60 backdrop-blur-sm overflow-y-auto overscroll-contain animate-in fade-in duration-150"
+    >
+      <div
+        className="bg-white rounded-2xl shadow-2xl border border-slate-200/90 max-w-lg w-full overflow-hidden max-h-[86vh] my-auto flex flex-col animate-in zoom-in-95 duration-150"
+        onClick={(e) => e.stopPropagation()}
+      >
         {/* Header */}
-        <div className="px-6 py-4 border-b border-slate-100 flex items-center justify-between bg-slate-50/50">
+        <div className="px-6 py-4 border-b border-slate-100 flex items-center justify-between bg-white shrink-0 sticky top-0 z-10">
           <div className="flex items-center gap-2">
             <div className="w-8 h-8 rounded-lg bg-emerald-50 text-emerald-700 flex items-center justify-center font-bold">
               <CreditCard size={16} />

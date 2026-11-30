@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useRef, useEffect, DragEvent, ChangeEvent } from "react";
+import { createPortal } from "react-dom";
 import {
   X,
   FileText,
@@ -24,6 +25,7 @@ import {
   ServiceDocument,
 } from "@/app/actions/documents";
 import { useToast } from "@/components/common/ToastProvider";
+import { useModalScrollLock } from "@/lib/hooks/useModalScrollLock";
 import {
   useDocumentCompression,
   DOCUMENT_COMPRESSION_CONFIG,
@@ -52,10 +54,17 @@ export function ServiceDocumentsModal({
   clientName,
   serviceStatus,
 }: ServiceDocumentsModalProps) {
+  const [mounted, setMounted] = useState(false);
   const [documents, setDocuments] = useState<ServiceDocument[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [activeTab, setActiveTab] = useState<"list" | "upload">("list");
   const [previewDoc, setPreviewDoc] = useState<ServiceDocument | null>(null);
+
+  useEffect(() => {
+    setMounted(true);
+  }, []);
+
+  useModalScrollLock(isOpen);
 
   // Upload Form State
   const [uploadDocType, setUploadDocType] = useState<string>("Registration");
@@ -246,12 +255,22 @@ export function ServiceDocumentsModal({
     return /\.(png|jpe?g|webp|svg|gif)$/i.test(name) || /\.(png|jpe?g|webp|svg|gif)$/i.test(url);
   };
 
-  return (
+  if (!isOpen) return null;
+
+  const modalContent = (
     <>
-      <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs animate-in fade-in duration-150">
-        <div className="bg-white rounded-2xl shadow-2xl border border-slate-200 max-w-2xl w-full overflow-hidden flex flex-col max-h-[90vh]">
+      <div
+        role="dialog"
+        aria-modal="true"
+        style={{ zIndex: 9999 }}
+        className="fixed inset-0 z-[9999] flex items-center justify-center p-3 sm:p-5 md:py-8 bg-slate-900/60 backdrop-blur-sm overflow-y-auto overscroll-contain animate-in fade-in duration-150"
+      >
+        <div
+          className="bg-white rounded-2xl shadow-2xl border border-slate-200/90 max-w-2xl w-full overflow-hidden flex flex-col max-h-[86vh] my-auto animate-in zoom-in-95 duration-150"
+          onClick={(e) => e.stopPropagation()}
+        >
           {/* Header */}
-          <div className="px-6 py-4 border-b border-slate-100 flex items-center justify-between bg-slate-50/50">
+          <div className="px-6 py-4 border-b border-slate-100 flex items-center justify-between bg-white shrink-0 sticky top-0 z-10">
             <div className="flex items-center gap-2.5">
               <div className="w-8 h-8 rounded-lg bg-sky-50 text-[#0481A2] flex items-center justify-center font-bold">
                 <FileText size={16} />
@@ -690,5 +709,8 @@ export function ServiceDocumentsModal({
       <DocumentCompressionModal {...compressionModalProps} />
     </>
   );
+
+  if (!mounted) return null;
+  return createPortal(modalContent, document.body);
 }
 

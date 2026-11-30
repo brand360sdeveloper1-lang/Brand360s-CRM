@@ -1,6 +1,6 @@
 "use client";
 
-import { IndianRupee, CreditCard, AlertCircle, FileText, UserPlus, Layers } from "lucide-react";
+import { IndianRupee, CheckCircle2, Clock, FileText, Users, Layers } from "lucide-react";
 import { formatINR } from "@/lib/utils";
 import { ReportSummaryKpis } from "@/app/actions/reports";
 
@@ -11,52 +11,52 @@ interface ReportStatsCardsProps {
 export function ReportStatsCards({ kpis }: ReportStatsCardsProps) {
   const cards = [
     {
-      label: "Total Revenue",
-      value: formatINR(kpis.totalRevenue),
-      sublabel: "Contract value volume",
+      label: "Total Amount",
+      value: formatINR(kpis.totalAmount),
+      sublabel: "Contract & invoice volume",
       icon: IndianRupee,
-      iconBg: "bg-[#243E76]",
-      iconColor: "text-white",
+      iconBg: "bg-purple-100",
+      iconColor: "text-purple-700",
     },
     {
-      label: "Payments Received",
+      label: "Payment Received",
       value: formatINR(kpis.paymentsReceived),
-      sublabel: "Verified collected funds",
-      icon: CreditCard,
-      iconBg: "bg-[#E0F3F7]",
-      iconColor: "text-[#0481A2]",
+      sublabel: `${kpis.collectionRate}% collected funds`,
+      icon: CheckCircle2,
+      iconBg: "bg-emerald-100",
+      iconColor: "text-emerald-700",
     },
     {
-      label: "Outstanding Receivables",
-      value: formatINR(kpis.outstandingReceivables),
-      sublabel: "Pending client balances",
-      icon: AlertCircle,
-      iconBg: kpis.outstandingReceivables > 0 ? "bg-rose-500" : "bg-[#243E76]",
-      iconColor: "text-white",
+      label: "Payment Due",
+      value: formatINR(kpis.paymentDue),
+      sublabel: "Pending receivable balance",
+      icon: Clock,
+      iconBg: kpis.paymentDue > 0 ? "bg-amber-100" : "bg-slate-100",
+      iconColor: kpis.paymentDue > 0 ? "text-amber-800" : "text-slate-600",
     },
     {
       label: "Total Invoiced",
       value: formatINR(kpis.totalInvoiced),
-      sublabel: "Total tax invoices issued",
+      sublabel: "Official tax invoices issued",
       icon: FileText,
-      iconBg: "bg-[#0481A2]",
-      iconColor: "text-white",
+      iconBg: "bg-sky-100",
+      iconColor: "text-[#0481A2]",
     },
     {
-      label: "New Clients",
-      value: kpis.newClients.toString(),
-      sublabel: "Onboarded accounts",
-      icon: UserPlus,
-      iconBg: "bg-[#243E76]",
-      iconColor: "text-white",
+      label: "Total Clients",
+      value: kpis.totalClients.toString(),
+      sublabel: "Registered accounts",
+      icon: Users,
+      iconBg: "bg-blue-100",
+      iconColor: "text-[#243E76]",
     },
     {
       label: "Active Services",
       value: kpis.activeServices.toString(),
-      sublabel: "In-progress fulfillments",
+      sublabel: `${kpis.completedServices} jobs completed`,
       icon: Layers,
-      iconBg: "bg-[#E0F3F7]",
-      iconColor: "text-[#0481A2]",
+      iconBg: "bg-teal-100",
+      iconColor: "text-teal-700",
     },
   ];
 
@@ -69,7 +69,7 @@ export function ReportStatsCards({ kpis }: ReportStatsCardsProps) {
             key={idx}
             className="bg-white rounded-2xl p-4 sm:p-5 border border-slate-100/90 shadow-2xs relative overflow-hidden flex items-start justify-between gap-3 transition-all duration-200 hover:shadow-xs min-h-[96px] min-w-0"
           >
-            {/* Subtle organic decorative wave matching Clients and Payments cards */}
+            {/* Subtle organic decorative wave */}
             <div className="pointer-events-none absolute right-0 bottom-0 w-24 h-16 opacity-35">
               <svg viewBox="0 0 120 80" fill="none" className="w-full h-full">
                 <path
@@ -85,7 +85,7 @@ export function ReportStatsCards({ kpis }: ReportStatsCardsProps) {
               </svg>
             </div>
 
-            {/* Left side: Full Content (Value, Label, Sublabel) */}
+            {/* Content (Value, Label, Sublabel) */}
             <div className="z-10 min-w-0 flex-1">
               <div className="text-lg sm:text-xl font-extrabold text-[#111827] tracking-tight leading-tight font-sans font-number whitespace-nowrap">
                 {card.value}
@@ -100,11 +100,11 @@ export function ReportStatsCards({ kpis }: ReportStatsCardsProps) {
               )}
             </div>
 
-            {/* Right side: Circular Icon Badge on Top Right */}
+            {/* Icon */}
             <div
-              className={`w-7 h-7 sm:w-8 sm:h-8 rounded-full shrink-0 flex items-center justify-center ${card.iconBg} ${card.iconColor} shadow-2xs z-10`}
+              className={`w-9 h-9 sm:w-10 sm:h-10 rounded-xl flex items-center justify-center shrink-0 z-10 transition-transform duration-200 group-hover:scale-105 shadow-2xs ${card.iconBg} ${card.iconColor}`}
             >
-              <Icon size={14} strokeWidth={2.2} />
+              <Icon size={19} className="shrink-0 stroke-[2.2]" />
             </div>
           </div>
         );

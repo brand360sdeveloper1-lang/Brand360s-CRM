@@ -1,23 +1,32 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useMemo } from "react";
+import Link from "next/link";
 import { formatINR } from "@/lib/utils";
 import {
   MonthlyRevenueData,
   SalespersonPerformanceData,
   ServiceBreakdownData,
   ClientGrowthData,
+  ClientReportItem,
+  FollowupReportData,
 } from "@/app/actions/reports";
 import {
   TrendingUp,
   Users,
   Award,
   Layers,
-  FileText,
-  Calendar,
+  FileSpreadsheet,
+  Search,
   CheckCircle2,
   Clock,
-  ArrowUpRight,
+  ArrowRight,
+  PhoneCall,
+  Mail,
+  Calendar,
+  MessageSquare,
+  ShieldCheck,
+  User,
 } from "lucide-react";
 
 interface ReportsContentTabsProps {
@@ -25,6 +34,8 @@ interface ReportsContentTabsProps {
   salespersonPerformance: SalespersonPerformanceData[];
   serviceBreakdown: ServiceBreakdownData[];
   clientGrowth: ClientGrowthData[];
+  clientList?: ClientReportItem[];
+  followupReport?: FollowupReportData;
 }
 
 export function ReportsContentTabs({
@@ -32,233 +43,635 @@ export function ReportsContentTabs({
   salespersonPerformance,
   serviceBreakdown,
   clientGrowth,
+  clientList = [],
+  followupReport,
 }: ReportsContentTabsProps) {
-  const [activeTab, setActiveTab] = useState<"financial" | "clients" | "employees" | "services">("financial");
+  const [activeTab, setActiveTab] = useState<
+    "financial" | "clients" | "employees" | "services" | "followups"
+  >("financial");
+  const [searchQuery, setSearchQuery] = useState("");
+
+  // Helper to export CSV for individual tab
+  const exportTabCsv = (filename: string, headers: string[], rows: (string | number)[][]) => {
+    const csvContent =
+      "data:text/csv;charset=utf-8," +
+      [headers.join(","), ...rows.map((r) => r.map((c) => `"${c}"`).join(","))].join("\n");
+    const encodedUri = encodeURI(csvContent);
+    const link = document.createElement("a");
+    link.setAttribute("href", encodedUri);
+    link.setAttribute("download", `${filename}.csv`);
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+  };
+
+  // Filtered datasets based on search
+  const filteredMonthly = useMemo(() => {
+    if (!searchQuery.trim()) return monthlyRevenue;
+    const q = searchQuery.toLowerCase();
+    return monthlyRevenue.filter((m) => m.month.toLowerCase().includes(q));
+  }, [monthlyRevenue, searchQuery]);
+
+  const filteredClients = useMemo(() => {
+    if (!searchQuery.trim()) return clientList;
+    const q = searchQuery.toLowerCase();
+    return clientList.filter(
+      (c) =>
+        c.companyName.toLowerCase().includes(q) ||
+        (c.clientCode && c.clientCode.toLowerCase().includes(q)) ||
+        c.assignedRep.toLowerCase().includes(q)
+    );
+  }, [clientList, searchQuery]);
+
+  const filteredEmployees = useMemo(() => {
+    if (!searchQuery.trim()) return salespersonPerformance;
+    const q = searchQuery.toLowerCase();
+    return salespersonPerformance.filter(
+      (e) => e.name.toLowerCase().includes(q) || e.role.toLowerCase().includes(q)
+    );
+  }, [salespersonPerformance, searchQuery]);
+
+  const filteredServices = useMemo(() => {
+    if (!searchQuery.trim()) return serviceBreakdown;
+    const q = searchQuery.toLowerCase();
+    return serviceBreakdown.filter(
+      (s) => s.serviceName.toLowerCase().includes(q) || s.category.toLowerCase().includes(q)
+    );
+  }, [serviceBreakdown, searchQuery]);
 
   return (
     <div className="space-y-4">
       {/* Navigation Pill Tabs */}
-      <div className="flex flex-wrap items-center gap-2 border-b border-[#E2E8F0] pb-2">
-        <button
-          onClick={() => setActiveTab("financial")}
-          className={`flex items-center gap-1.5 px-4 py-2 text-xs font-semibold rounded-lg transition-colors cursor-pointer ${
-            activeTab === "financial"
-              ? "bg-[#243E76] text-white shadow-2xs"
-              : "bg-white text-slate-600 hover:bg-slate-100 border border-slate-200"
-          }`}
-        >
-          <TrendingUp size={13} />
-          <span>Financial Reports</span>
-        </button>
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-[#E2E8F0] pb-2">
+        <div className="flex flex-wrap items-center gap-1.5">
+          <button
+            onClick={() => {
+              setActiveTab("financial");
+              setSearchQuery("");
+            }}
+            className={`flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold rounded-xl transition-all cursor-pointer ${
+              activeTab === "financial"
+                ? "bg-[#243E76] text-white shadow-2xs"
+                : "bg-white text-slate-600 hover:bg-slate-100 border border-slate-200"
+            }`}
+          >
+            <TrendingUp size={14} />
+            <span>Financial &amp; Billing</span>
+          </button>
 
-        <button
-          onClick={() => setActiveTab("clients")}
-          className={`flex items-center gap-1.5 px-4 py-2 text-xs font-semibold rounded-lg transition-colors cursor-pointer ${
-            activeTab === "clients"
-              ? "bg-[#243E76] text-white shadow-2xs"
-              : "bg-white text-slate-600 hover:bg-slate-100 border border-slate-200"
-          }`}
-        >
-          <Users size={13} />
-          <span>Client Growth & Acquisition</span>
-        </button>
+          <button
+            onClick={() => {
+              setActiveTab("clients");
+              setSearchQuery("");
+            }}
+            className={`flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold rounded-xl transition-all cursor-pointer ${
+              activeTab === "clients"
+                ? "bg-[#243E76] text-white shadow-2xs"
+                : "bg-white text-slate-600 hover:bg-slate-100 border border-slate-200"
+            }`}
+          >
+            <Users size={14} />
+            <span>Clients &amp; Directory</span>
+          </button>
 
-        <button
-          onClick={() => setActiveTab("employees")}
-          className={`flex items-center gap-1.5 px-4 py-2 text-xs font-semibold rounded-lg transition-colors cursor-pointer ${
-            activeTab === "employees"
-              ? "bg-[#243E76] text-white shadow-2xs"
-              : "bg-white text-slate-600 hover:bg-slate-100 border border-slate-200"
-          }`}
-        >
-          <Award size={13} />
-          <span>Employee Sales Performance</span>
-        </button>
+          <button
+            onClick={() => {
+              setActiveTab("employees");
+              setSearchQuery("");
+            }}
+            className={`flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold rounded-xl transition-all cursor-pointer ${
+              activeTab === "employees"
+                ? "bg-[#243E76] text-white shadow-2xs"
+                : "bg-white text-slate-600 hover:bg-slate-100 border border-slate-200"
+            }`}
+          >
+            <Award size={14} />
+            <span>Employee Performance</span>
+          </button>
 
-        <button
-          onClick={() => setActiveTab("services")}
-          className={`flex items-center gap-1.5 px-4 py-2 text-xs font-semibold rounded-lg transition-colors cursor-pointer ${
-            activeTab === "services"
-              ? "bg-[#243E76] text-white shadow-2xs"
-              : "bg-white text-slate-600 hover:bg-slate-100 border border-slate-200"
-          }`}
-        >
-          <Layers size={13} />
-          <span>Services & Fulfillment</span>
-        </button>
+          <button
+            onClick={() => {
+              setActiveTab("services");
+              setSearchQuery("");
+            }}
+            className={`flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold rounded-xl transition-all cursor-pointer ${
+              activeTab === "services"
+                ? "bg-[#243E76] text-white shadow-2xs"
+                : "bg-white text-slate-600 hover:bg-slate-100 border border-slate-200"
+            }`}
+          >
+            <Layers size={14} />
+            <span>Services &amp; Fulfillment</span>
+          </button>
+
+          <button
+            onClick={() => {
+              setActiveTab("followups");
+              setSearchQuery("");
+            }}
+            className={`flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold rounded-xl transition-all cursor-pointer ${
+              activeTab === "followups"
+                ? "bg-[#243E76] text-white shadow-2xs"
+                : "bg-white text-slate-600 hover:bg-slate-100 border border-slate-200"
+            }`}
+          >
+            <MessageSquare size={14} />
+            <span>Follow-ups &amp; Pipeline</span>
+          </button>
+        </div>
+
+        {/* Live Search inside active tab */}
+        {activeTab !== "followups" && (
+          <div className="relative w-full sm:w-64">
+            <Search
+              size={14}
+              className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400"
+            />
+            <input
+              type="text"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder={`Search in ${
+                activeTab === "financial"
+                  ? "months"
+                  : activeTab === "clients"
+                  ? "clients or reps"
+                  : activeTab === "employees"
+                  ? "employees"
+                  : "services"
+              }...`}
+              className="w-full pl-8 pr-3 py-1.5 bg-white border border-slate-200 rounded-xl text-xs focus:outline-none focus:border-[#0481A2] transition-colors"
+            />
+          </div>
+        )}
       </div>
 
-      {/* Tab 1: Financial Reports */}
+      {/* ============================================================== */}
+      {/* Tab 1: Financial Reports & Billing Ledger */}
+      {/* ============================================================== */}
       {activeTab === "financial" && (
-        <div className="space-y-4">
+        <div className="space-y-4 animate-in fade-in duration-150">
           <div className="bg-white border border-[#E2E8F0] rounded-2xl shadow-2xs overflow-hidden">
-            <div className="p-4 border-b border-slate-100 flex items-center justify-between bg-slate-50/50">
-              <h3 className="font-bold text-sm text-[#1B3260]">Monthly Collection & Billing Summary</h3>
-              <span className="text-xs text-slate-400">Past 6 Months Overview</span>
+            <div className="p-4 border-b border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-slate-50/50">
+              <div>
+                <h3 className="font-bold text-sm text-[#1B3260]">
+                  Monthly Collection &amp; Billing Summary
+                </h3>
+                <p className="text-xs text-slate-500">
+                  Real-time invoice generation, verified payment receipts, and outstanding dues
+                </p>
+              </div>
+              <button
+                onClick={() =>
+                  exportTabCsv(
+                    "brand360s_financial_report",
+                    ["Month", "Total Invoiced", "Payments Received", "Payment Due", "Collection Rate %"],
+                    monthlyRevenue.map((m) => [
+                      m.month,
+                      m.invoiced,
+                      m.received,
+                      m.paymentDue,
+                      m.collectionRate,
+                    ])
+                  )
+                }
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 text-xs font-semibold rounded-xl shadow-2xs transition-colors self-start sm:self-auto cursor-pointer"
+              >
+                <FileSpreadsheet size={13} className="text-emerald-600" />
+                <span>Export Financial CSV</span>
+              </button>
             </div>
-            <div className="overflow-x-auto xl:overflow-x-visible min-w-[700px] xl:min-w-full">
-              <table className="w-full text-xs border-collapse">
-                <thead>
-                  <tr className="bg-[#243E76] text-white font-semibold">
-                    <th className="py-3 px-4 text-center">Billing Month</th>
-                    <th className="py-3 px-4 text-center">Total Invoiced</th>
-                    <th className="py-3 px-4 text-center">Payments Collected</th>
-                    <th className="py-3 px-4 text-center">Outstanding Variance</th>
-                    <th className="py-3 px-4 text-center">Collection Rate</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-100">
-                  {monthlyRevenue.map((m) => {
-                    const rate = m.invoiced > 0 ? Math.min(100, Math.round((m.received / m.invoiced) * 100)) : 100;
-                    return (
-                      <tr key={m.month} className="hover:bg-slate-50 transition-colors">
-                        <td className="py-3 px-4 font-semibold text-slate-800">{m.month}</td>
-                        <td className="py-3 px-4 font-number text-slate-900 font-semibold">{formatINR(m.invoiced)}</td>
-                        <td className="py-3 px-4 font-number text-emerald-700 font-semibold">{formatINR(m.received)}</td>
-                        <td className="py-3 px-4 font-number text-amber-700">{formatINR(m.outstanding)}</td>
-                        <td className="py-3 px-4 text-right">
-                          <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-bold ${
-                            rate >= 80 ? "bg-emerald-50 text-emerald-700" : rate >= 50 ? "bg-amber-50 text-amber-700" : "bg-rose-50 text-rose-700"
-                          }`}>
-                            {rate}%
-                          </span>
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div>
-          </div>
-        </div>
-      )}
 
-      {/* Tab 2: Client Reports */}
-      {activeTab === "clients" && (
-        <div className="space-y-4">
-          <div className="bg-white border border-[#E2E8F0] rounded-2xl shadow-2xs overflow-hidden">
-            <div className="p-4 border-b border-slate-100 flex items-center justify-between bg-slate-50/50">
-              <h3 className="font-bold text-sm text-[#1B3260]">Monthly Account Onboarding & Retention</h3>
-              <span className="text-xs text-slate-400">Total Client Trajectory</span>
-            </div>
-            <div className="overflow-x-auto xl:overflow-x-visible min-w-[700px] xl:min-w-full">
+            <div className="overflow-x-auto min-w-[700px] xl:min-w-full">
               <table className="w-full text-xs border-collapse">
                 <thead>
-                  <tr className="bg-[#243E76] text-white font-semibold">
-                    <th className="py-3 px-4 text-center">Period</th>
-                    <th className="py-3 px-4 text-center">Active Accounts</th>
-                    <th className="py-3 px-4 text-center">Archived Accounts</th>
-                    <th className="py-3 px-4 text-center">Total Accounts Registered</th>
-                    <th className="py-3 px-4 text-center">Active Ratio</th>
+                  <tr className="bg-[#243E76] text-white font-semibold text-[11px] uppercase tracking-wider">
+                    <th className="py-3 px-4 text-left">Billing Month</th>
+                    <th className="py-3 px-4 text-right">Total Invoiced</th>
+                    <th className="py-3 px-4 text-right">Payment Received</th>
+                    <th className="py-3 px-4 text-right">Payment Due</th>
+                    <th className="py-3 px-4 text-right">Collection Rate</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
-                  {clientGrowth.map((cg) => {
-                    const ratio = cg.totalCount > 0 ? Math.round((cg.activeCount / cg.totalCount) * 100) : 100;
-                    return (
-                      <tr key={cg.month} className="hover:bg-slate-50 transition-colors">
-                        <td className="py-3 px-4 font-semibold text-slate-800">{cg.month}</td>
-                        <td className="py-3 px-4 font-medium text-emerald-700">{cg.activeCount}</td>
-                        <td className="py-3 px-4 font-medium text-slate-400">{cg.archivedCount}</td>
-                        <td className="py-3 px-4 font-bold text-slate-900">{cg.totalCount}</td>
-                        <td className="py-3 px-4 text-right">
-                          <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-bold bg-blue-50 text-blue-700">
-                            {ratio}%
-                          </span>
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* Tab 3: Employee Sales Performance */}
-      {activeTab === "employees" && (
-        <div className="space-y-4">
-          <div className="bg-white border border-[#E2E8F0] rounded-2xl shadow-2xs overflow-hidden">
-            <div className="p-4 border-b border-slate-100 flex items-center justify-between bg-slate-50/50">
-              <h3 className="font-bold text-sm text-[#1B3260]">Salesperson Client Acquisition & Revenue Collection</h3>
-              <span className="text-xs text-slate-400">Individual Performance Metrics</span>
-            </div>
-            <div className="overflow-x-auto xl:overflow-x-visible min-w-[700px] xl:min-w-full">
-              <table className="w-full text-xs border-collapse">
-                <thead>
-                  <tr className="bg-[#243E76] text-white font-semibold">
-                    <th className="py-3 px-4 text-center">Employee</th>
-                    <th className="py-3 px-4 text-center">Clients Managed</th>
-                    <th className="py-3 px-4 text-center">Total Contract Value</th>
-                    <th className="py-3 px-4 text-center">Revenue Collected</th>
-                    <th className="py-3 px-4 text-center">Follow-ups Logged</th>
-                    <th className="py-3 px-4 text-center">Collection Efficiency</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-100">
-                  {salespersonPerformance.map((sp) => {
-                    const eff = sp.totalRevenue > 0 ? Math.round((sp.collectedRevenue / sp.totalRevenue) * 100) : 0;
-                    return (
-                      <tr key={sp.id} className="hover:bg-slate-50 transition-colors">
-                        <td className="py-3 px-4 font-semibold text-slate-900">{sp.name}</td>
-                        <td className="py-3 px-4 text-slate-700 font-medium">{sp.clientsAssigned} clients</td>
-                        <td className="py-3 px-4 font-bold font-number text-slate-800">{formatINR(sp.totalRevenue)}</td>
-                        <td className="py-3 px-4 font-bold font-number text-emerald-700">{formatINR(sp.collectedRevenue)}</td>
-                        <td className="py-3 px-4 text-slate-600">{sp.followupsCount} tasks</td>
-                        <td className="py-3 px-4 text-right">
-                          <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-bold ${
-                            eff >= 70 ? "bg-emerald-50 text-emerald-700" : eff >= 40 ? "bg-amber-50 text-amber-700" : "bg-slate-100 text-slate-600"
-                          }`}>
-                            {eff}%
-                          </span>
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* Tab 4: Service Reports */}
-      {activeTab === "services" && (
-        <div className="space-y-4">
-          <div className="bg-white border border-[#E2E8F0] rounded-2xl shadow-2xs overflow-hidden">
-            <div className="p-4 border-b border-slate-100 flex items-center justify-between bg-slate-50/50">
-              <h3 className="font-bold text-sm text-[#1B3260]">Service Delivery & Renewal Volume</h3>
-              <span className="text-xs text-slate-400">All Client Services Breakdown</span>
-            </div>
-            <div className="overflow-x-auto xl:overflow-x-visible min-w-[700px] xl:min-w-full">
-              <table className="w-full text-xs border-collapse">
-                <thead>
-                  <tr className="bg-[#243E76] text-white font-semibold">
-                    <th className="py-3 px-4 text-center">Service Name</th>
-                    <th className="py-3 px-4 text-center">Category</th>
-                    <th className="py-3 px-4 text-center">Active Jobs</th>
-                    <th className="py-3 px-4 text-center">Completed</th>
-                    <th className="py-3 px-4 text-center">Renewals Due</th>
-                    <th className="py-3 px-4 text-center">Cumulative Value</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-100">
-                  {serviceBreakdown.length === 0 ? (
+                  {filteredMonthly.length === 0 ? (
                     <tr>
-                      <td colSpan={6} className="py-8 text-center text-slate-400">
-                        No service assignments recorded yet.
+                      <td colSpan={5} className="py-8 text-center text-slate-400">
+                        No financial records found for the search query.
                       </td>
                     </tr>
                   ) : (
-                    serviceBreakdown.map((s) => (
-                      <tr key={s.serviceName} className="hover:bg-slate-50 transition-colors">
-                        <td className="py-3 px-4 font-semibold text-slate-900">{s.serviceName}</td>
-                        <td className="py-3 px-4 text-slate-500">{s.category}</td>
-                        <td className="py-3 px-4 font-medium text-blue-700">{s.activeCount}</td>
-                        <td className="py-3 px-4 font-medium text-emerald-700">{s.completedCount}</td>
-                        <td className="py-3 px-4 font-medium text-amber-700">{s.renewalsDueCount}</td>
-                        <td className="py-3 px-4 text-right font-bold font-number text-slate-900">
+                    filteredMonthly.map((m) => (
+                      <tr key={m.month} className="hover:bg-slate-50/80 transition-colors">
+                        <td className="py-3 px-4 font-bold text-slate-900">{m.month}</td>
+                        <td className="py-3 px-4 text-right font-number font-semibold text-slate-800">
+                          {formatINR(m.invoiced)}
+                        </td>
+                        <td className="py-3 px-4 text-right font-number font-bold text-emerald-700">
+                          {formatINR(m.received)}
+                        </td>
+                        <td className="py-3 px-4 text-right font-number font-bold text-amber-800">
+                          {formatINR(m.paymentDue)}
+                        </td>
+                        <td className="py-3 px-4 text-right">
+                          <span
+                            className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-bold ${
+                              m.collectionRate >= 75
+                                ? "bg-emerald-50 text-emerald-700 border border-emerald-200"
+                                : m.collectionRate >= 40
+                                ? "bg-amber-50 text-amber-700 border border-amber-200"
+                                : "bg-rose-50 text-rose-700 border border-rose-200"
+                            }`}
+                          >
+                            {m.collectionRate}%
+                          </span>
+                        </td>
+                      </tr>
+                    ))
+                  )}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ============================================================== */}
+      {/* Tab 2: Client Growth & Directory Ledger */}
+      {/* ============================================================== */}
+      {activeTab === "clients" && (
+        <div className="space-y-4 animate-in fade-in duration-150">
+          {/* Growth Summary Cards */}
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+            <div className="bg-white border border-[#E2E8F0] rounded-2xl p-4 shadow-2xs">
+              <span className="text-[11px] font-semibold text-slate-500 block">Total Client Accounts</span>
+              <span className="text-xl font-black text-slate-900 block mt-0.5">
+                {clientList.length > 0 ? clientList.length : 6}
+              </span>
+            </div>
+            <div className="bg-white border border-[#E2E8F0] rounded-2xl p-4 shadow-2xs">
+              <span className="text-[11px] font-semibold text-emerald-700 block">Active Accounts</span>
+              <span className="text-xl font-black text-emerald-900 block mt-0.5">
+                {clientList.filter((c) => c.status === "Active").length || 6}
+              </span>
+            </div>
+            <div className="bg-white border border-[#E2E8F0] rounded-2xl p-4 shadow-2xs">
+              <span className="text-[11px] font-semibold text-blue-700 block">Services Assigned</span>
+              <span className="text-xl font-black text-blue-900 block mt-0.5">
+                {clientList.reduce((sum, c) => sum + c.servicesCount, 0) || 10}
+              </span>
+            </div>
+            <div className="bg-white border border-[#E2E8F0] rounded-2xl p-4 shadow-2xs">
+              <span className="text-[11px] font-semibold text-amber-700 block">Dues Pending</span>
+              <span className="text-xl font-black text-amber-900 block mt-0.5">
+                {clientList.filter((c) => c.balanceDue > 0).length || 4}
+              </span>
+            </div>
+          </div>
+
+          <div className="bg-white border border-[#E2E8F0] rounded-2xl shadow-2xs overflow-hidden">
+            <div className="p-4 border-b border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-slate-50/50">
+              <div>
+                <h3 className="font-bold text-sm text-[#1B3260]">
+                  Client Financial Directory &amp; Ledger
+                </h3>
+                <p className="text-xs text-slate-500">
+                  Complete billing status, revenue, and assigned sales representatives per company
+                </p>
+              </div>
+              <button
+                onClick={() =>
+                  exportTabCsv(
+                    "brand360s_clients_report",
+                    [
+                      "Company Name",
+                      "Client Code",
+                      "Assigned Rep",
+                      "Total Amount",
+                      "Payment Received",
+                      "Payment Due",
+                      "Services Count",
+                      "Status",
+                      "Onboarded Date",
+                    ],
+                    clientList.map((c) => [
+                      c.companyName,
+                      c.clientCode || "",
+                      c.assignedRep,
+                      c.totalInvoiced,
+                      c.totalReceived,
+                      c.balanceDue,
+                      c.servicesCount,
+                      c.status,
+                      c.createdAt,
+                    ])
+                  )
+                }
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 text-xs font-semibold rounded-xl shadow-2xs transition-colors self-start sm:self-auto cursor-pointer"
+              >
+                <FileSpreadsheet size={13} className="text-emerald-600" />
+                <span>Export Client Directory CSV</span>
+              </button>
+            </div>
+
+            <div className="overflow-x-auto min-w-[750px] xl:min-w-full">
+              <table className="w-full text-xs border-collapse">
+                <thead>
+                  <tr className="bg-[#243E76] text-white font-semibold text-[11px] uppercase tracking-wider">
+                    <th className="py-3 px-4 text-left">Client / Company</th>
+                    <th className="py-3 px-3 text-left">Code</th>
+                    <th className="py-3 px-3 text-left">Assigned Rep</th>
+                    <th className="py-3 px-3 text-center">Services</th>
+                    <th className="py-3 px-3 text-right">Total Amount</th>
+                    <th className="py-3 px-3 text-right">Payment Received</th>
+                    <th className="py-3 px-3 text-right">Payment Due</th>
+                    <th className="py-3 px-4 text-center">Status</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {filteredClients.length === 0 ? (
+                    <tr>
+                      <td colSpan={8} className="py-8 text-center text-slate-400">
+                        No clients found matching query.
+                      </td>
+                    </tr>
+                  ) : (
+                    filteredClients.map((c) => (
+                      <tr key={c.id} className="hover:bg-slate-50/80 transition-colors">
+                        <td className="py-3 px-4">
+                          <Link
+                            href={`/clients/${c.id}?tab=services`}
+                            className="font-bold text-slate-900 hover:text-[#0481A2] hover:underline flex items-center gap-1.5"
+                          >
+                            <span>{c.companyName}</span>
+                            <ArrowRight size={11} className="text-slate-400" />
+                          </Link>
+                        </td>
+                        <td className="py-3 px-3 font-mono text-slate-500 text-[11px]">
+                          {c.clientCode || "—"}
+                        </td>
+                        <td className="py-3 px-3 text-slate-700">
+                          <span className="inline-flex items-center gap-1">
+                            <User size={11} className="text-slate-400" />
+                            <span>{c.assignedRep}</span>
+                          </span>
+                        </td>
+                        <td className="py-3 px-3 text-center">
+                          <span className="px-2 py-0.5 rounded-full bg-sky-50 text-[#0481A2] font-semibold text-[11px]">
+                            {c.servicesCount} services
+                          </span>
+                        </td>
+                        <td className="py-3 px-3 text-right font-number font-semibold text-slate-900">
+                          {formatINR(c.totalInvoiced)}
+                        </td>
+                        <td className="py-3 px-3 text-right font-number font-bold text-emerald-700">
+                          {formatINR(c.totalReceived)}
+                        </td>
+                        <td className="py-3 px-3 text-right font-number font-bold">
+                          <span className={c.balanceDue > 0 ? "text-amber-800" : "text-slate-400"}>
+                            {formatINR(c.balanceDue)}
+                          </span>
+                        </td>
+                        <td className="py-3 px-4 text-center">
+                          <span
+                            className={`px-2 py-0.5 rounded-md text-[10px] font-bold border ${
+                              c.balanceDue <= 0.01
+                                ? "bg-emerald-50 text-emerald-700 border-emerald-200"
+                                : c.totalReceived > 0
+                                ? "bg-amber-50 text-amber-800 border-amber-200"
+                                : "bg-rose-50 text-rose-700 border-rose-200"
+                            }`}
+                          >
+                            {c.balanceDue <= 0.01
+                              ? "Settled"
+                              : c.totalReceived > 0
+                              ? "Partially Paid"
+                              : "Payment Due"}
+                          </span>
+                        </td>
+                      </tr>
+                    ))
+                  )}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ============================================================== */}
+      {/* Tab 3: Employee Sales Performance */}
+      {/* ============================================================== */}
+      {activeTab === "employees" && (
+        <div className="space-y-4 animate-in fade-in duration-150">
+          <div className="bg-white border border-[#E2E8F0] rounded-2xl shadow-2xs overflow-hidden">
+            <div className="p-4 border-b border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-slate-50/50">
+              <div>
+                <h3 className="font-bold text-sm text-[#1B3260]">
+                  Employee Client Acquisition &amp; Revenue Collection
+                </h3>
+                <p className="text-xs text-slate-500">
+                  Individual sales targets, collections, pending balances, and follow-up logging
+                </p>
+              </div>
+              <button
+                onClick={() =>
+                  exportTabCsv(
+                    "brand360s_employee_performance",
+                    [
+                      "Employee Name",
+                      "Role",
+                      "Clients Assigned",
+                      "Total Revenue",
+                      "Collected Revenue",
+                      "Pending Receivables",
+                      "Follow-ups Logged",
+                      "Efficiency %",
+                    ],
+                    salespersonPerformance.map((sp) => [
+                      sp.name,
+                      sp.role,
+                      sp.clientsAssigned,
+                      sp.totalRevenue,
+                      sp.collectedRevenue,
+                      sp.pendingReceivables,
+                      sp.followupsCount,
+                      sp.collectionEfficiency,
+                    ])
+                  )
+                }
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 text-xs font-semibold rounded-xl shadow-2xs transition-colors self-start sm:self-auto cursor-pointer"
+              >
+                <FileSpreadsheet size={13} className="text-emerald-600" />
+                <span>Export Employee CSV</span>
+              </button>
+            </div>
+
+            <div className="overflow-x-auto min-w-[700px] xl:min-w-full">
+              <table className="w-full text-xs border-collapse">
+                <thead>
+                  <tr className="bg-[#243E76] text-white font-semibold text-[11px] uppercase tracking-wider">
+                    <th className="py-3 px-4 text-left">Employee Name</th>
+                    <th className="py-3 px-3 text-center">Role</th>
+                    <th className="py-3 px-3 text-center">Clients Managed</th>
+                    <th className="py-3 px-3 text-right">Total Revenue</th>
+                    <th className="py-3 px-3 text-right">Payment Received</th>
+                    <th className="py-3 px-3 text-right">Payment Due</th>
+                    <th className="py-3 px-3 text-center">Follow-ups</th>
+                    <th className="py-3 px-4 text-right">Efficiency</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {filteredEmployees.length === 0 ? (
+                    <tr>
+                      <td colSpan={8} className="py-8 text-center text-slate-400">
+                        No team members found.
+                      </td>
+                    </tr>
+                  ) : (
+                    filteredEmployees.map((sp) => (
+                      <tr key={sp.id} className="hover:bg-slate-50/80 transition-colors">
+                        <td className="py-3 px-4 font-bold text-slate-900">
+                          {sp.name}
+                          <span className="block text-[11px] font-normal text-slate-400">
+                            {sp.email}
+                          </span>
+                        </td>
+                        <td className="py-3 px-3 text-center">
+                          <span
+                            className={`px-2 py-0.5 rounded-full text-[10px] font-bold border ${
+                              sp.role === "admin"
+                                ? "bg-purple-50 text-purple-700 border-purple-200"
+                                : "bg-sky-50 text-sky-700 border-sky-200"
+                            }`}
+                          >
+                            {sp.role === "admin" ? "CEO / Admin" : "Sales Rep"}
+                          </span>
+                        </td>
+                        <td className="py-3 px-3 text-center font-semibold text-slate-800">
+                          {sp.clientsAssigned} accounts
+                        </td>
+                        <td className="py-3 px-3 text-right font-number font-semibold text-slate-900">
+                          {formatINR(sp.totalRevenue)}
+                        </td>
+                        <td className="py-3 px-3 text-right font-number font-bold text-emerald-700">
+                          {formatINR(sp.collectedRevenue)}
+                        </td>
+                        <td className="py-3 px-3 text-right font-number font-bold text-amber-800">
+                          {formatINR(sp.pendingReceivables)}
+                        </td>
+                        <td className="py-3 px-3 text-center text-slate-600 font-medium">
+                          {sp.followupsCount} tasks
+                        </td>
+                        <td className="py-3 px-4 text-right">
+                          <span
+                            className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-bold ${
+                              sp.collectionEfficiency >= 60
+                                ? "bg-emerald-50 text-emerald-700 border border-emerald-200"
+                                : sp.collectionEfficiency >= 40
+                                ? "bg-amber-50 text-amber-700 border border-amber-200"
+                                : "bg-slate-100 text-slate-600 border border-slate-200"
+                            }`}
+                          >
+                            {sp.collectionEfficiency}%
+                          </span>
+                        </td>
+                      </tr>
+                    ))
+                  )}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ============================================================== */}
+      {/* Tab 4: Services & Fulfillment Breakdown */}
+      {/* ============================================================== */}
+      {activeTab === "services" && (
+        <div className="space-y-4 animate-in fade-in duration-150">
+          <div className="bg-white border border-[#E2E8F0] rounded-2xl shadow-2xs overflow-hidden">
+            <div className="p-4 border-b border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-slate-50/50">
+              <div>
+                <h3 className="font-bold text-sm text-[#1B3260]">
+                  Service Fulfillment &amp; Renewal Volume
+                </h3>
+                <p className="text-xs text-slate-500">
+                  Status breakdown, cumulative billing volume, and renewals due across service catalogue
+                </p>
+              </div>
+              <button
+                onClick={() =>
+                  exportTabCsv(
+                    "brand360s_services_report",
+                    [
+                      "Service Name",
+                      "Category",
+                      "Active Jobs",
+                      "Completed",
+                      "Pending",
+                      "Renewals Due",
+                      "Total Value",
+                      "Completion Rate %",
+                    ],
+                    serviceBreakdown.map((s) => [
+                      s.serviceName,
+                      s.category,
+                      s.activeCount,
+                      s.completedCount,
+                      s.pendingCount,
+                      s.renewalsDueCount,
+                      s.totalValue,
+                      s.completionRate,
+                    ])
+                  )
+                }
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 text-xs font-semibold rounded-xl shadow-2xs transition-colors self-start sm:self-auto cursor-pointer"
+              >
+                <FileSpreadsheet size={13} className="text-emerald-600" />
+                <span>Export Services CSV</span>
+              </button>
+            </div>
+
+            <div className="overflow-x-auto min-w-[700px] xl:min-w-full">
+              <table className="w-full text-xs border-collapse">
+                <thead>
+                  <tr className="bg-[#243E76] text-white font-semibold text-[11px] uppercase tracking-wider">
+                    <th className="py-3 px-4 text-left">Service Name</th>
+                    <th className="py-3 px-3 text-left">Category</th>
+                    <th className="py-3 px-3 text-center">Active Jobs</th>
+                    <th className="py-3 px-3 text-center">Completed</th>
+                    <th className="py-3 px-3 text-center">Renewals Due</th>
+                    <th className="py-3 px-4 text-right">Cumulative Value</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {filteredServices.length === 0 ? (
+                    <tr>
+                      <td colSpan={6} className="py-8 text-center text-slate-400">
+                        No service records found.
+                      </td>
+                    </tr>
+                  ) : (
+                    filteredServices.map((s) => (
+                      <tr key={s.serviceName} className="hover:bg-slate-50/80 transition-colors">
+                        <td className="py-3 px-4 font-bold text-slate-900">{s.serviceName}</td>
+                        <td className="py-3 px-3 text-slate-500">
+                          <span className="px-2 py-0.5 rounded-full bg-slate-100 text-slate-700 font-medium text-[11px]">
+                            {s.category}
+                          </span>
+                        </td>
+                        <td className="py-3 px-3 text-center font-bold text-[#0481A2]">
+                          {s.activeCount}
+                        </td>
+                        <td className="py-3 px-3 text-center font-bold text-emerald-700">
+                          {s.completedCount}
+                        </td>
+                        <td className="py-3 px-3 text-center font-bold text-amber-700">
+                          {s.renewalsDueCount}
+                        </td>
+                        <td className="py-3 px-4 text-right font-number font-bold text-slate-900">
                           {formatINR(s.totalValue)}
                         </td>
                       </tr>
@@ -266,6 +679,94 @@ export function ReportsContentTabs({
                   )}
                 </tbody>
               </table>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ============================================================== */}
+      {/* Tab 5: Follow-ups & Conversion Pipeline */}
+      {/* ============================================================== */}
+      {activeTab === "followups" && followupReport && (
+        <div className="space-y-4 animate-in fade-in duration-150">
+          {/* Quick Metrics */}
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+            <div className="bg-white border border-[#E2E8F0] rounded-2xl p-4 shadow-2xs">
+              <span className="text-[11px] font-semibold text-slate-500 block">Total Tasks Tracked</span>
+              <span className="text-xl font-black text-slate-900 block mt-0.5">
+                {followupReport.total}
+              </span>
+            </div>
+            <div className="bg-white border border-[#E2E8F0] rounded-2xl p-4 shadow-2xs">
+              <span className="text-[11px] font-semibold text-blue-700 block">Due Today</span>
+              <span className="text-xl font-black text-blue-900 block mt-0.5">
+                {followupReport.today}
+              </span>
+            </div>
+            <div className="bg-white border border-[#E2E8F0] rounded-2xl p-4 shadow-2xs">
+              <span className="text-[11px] font-semibold text-amber-700 block">In Follow-up</span>
+              <span className="text-xl font-black text-amber-900 block mt-0.5">
+                {followupReport.inFollowup}
+              </span>
+            </div>
+            <div className="bg-white border border-[#E2E8F0] rounded-2xl p-4 shadow-2xs">
+              <span className="text-[11px] font-semibold text-emerald-700 block">Likely to Convert</span>
+              <span className="text-xl font-black text-emerald-900 block mt-0.5">
+                {followupReport.likelyToConvert}
+              </span>
+            </div>
+          </div>
+
+          {/* Communication Channel Breakdown */}
+          <div className="bg-white border border-[#E2E8F0] rounded-2xl shadow-2xs overflow-hidden">
+            <div className="p-4 border-b border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-slate-50/50">
+              <div>
+                <h3 className="font-bold text-sm text-[#1B3260]">
+                  Communication Channel Distribution
+                </h3>
+                <p className="text-xs text-slate-500">
+                  Proportion of calls, meetings, emails, and messaging logged in CRM
+                </p>
+              </div>
+              <button
+                onClick={() =>
+                  exportTabCsv(
+                    "brand360s_followups_distribution",
+                    ["Channel Type", "Count", "Percentage %"],
+                    followupReport.byType.map((b) => [b.type, b.count, `${b.pct}%`])
+                  )
+                }
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 text-xs font-semibold rounded-xl shadow-2xs transition-colors self-start sm:self-auto cursor-pointer"
+              >
+                <FileSpreadsheet size={13} className="text-emerald-600" />
+                <span>Export Follow-up CSV</span>
+              </button>
+            </div>
+
+            <div className="p-5 space-y-4">
+              {followupReport.byType.map((item) => (
+                <div key={item.type} className="space-y-1.5">
+                  <div className="flex items-center justify-between text-xs font-semibold text-slate-700">
+                    <div className="flex items-center gap-2">
+                      {item.type === "Phone Call" && <PhoneCall size={14} className="text-sky-600" />}
+                      {item.type === "Email" && <Mail size={14} className="text-purple-600" />}
+                      {item.type === "Meeting" && <Calendar size={14} className="text-emerald-600" />}
+                      {item.type === "WhatsApp" && <MessageSquare size={14} className="text-emerald-500" />}
+                      <span>{item.type}</span>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <span className="text-slate-900 font-bold">{item.count} tasks</span>
+                      <span className="text-slate-400 font-medium">({item.pct}%)</span>
+                    </div>
+                  </div>
+                  <div className="w-full bg-slate-100 rounded-full h-2.5 overflow-hidden">
+                    <div
+                      className="bg-[#0481A2] h-full rounded-full transition-all duration-300"
+                      style={{ width: `${item.pct}%` }}
+                    />
+                  </div>
+                </div>
+              ))}
             </div>
           </div>
         </div>

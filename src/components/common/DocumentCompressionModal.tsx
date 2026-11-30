@@ -22,6 +22,7 @@ import {
   calculateCompressionSummary,
   CompressionSummary,
 } from "@/lib/document-compression";
+import { useModalScrollLock } from "@/lib/hooks/useModalScrollLock";
 
 export interface DocumentCompressionModalProps {
   isOpen: boolean;
@@ -54,18 +55,7 @@ export function DocumentCompressionModal({
     setMounted(true);
   }, []);
 
-  // Lock background scroll when open
-  useEffect(() => {
-    if (!isOpen) return;
-    const prevBodyOverflow = document.body.style.overflow;
-    const prevHtmlOverflow = document.documentElement.style.overflow;
-    document.body.style.overflow = "hidden";
-    document.documentElement.style.overflow = "hidden";
-    return () => {
-      document.body.style.overflow = prevBodyOverflow;
-      document.documentElement.style.overflow = prevHtmlOverflow;
-    };
-  }, [isOpen]);
+  useModalScrollLock(isOpen);
 
   // Reset and inspect files whenever `files` prop changes
   useEffect(() => {
@@ -203,14 +193,14 @@ export function DocumentCompressionModal({
       role="dialog"
       aria-modal="true"
       style={{ zIndex: 999999 }}
-      className="fixed inset-0 z-[999999] flex items-center justify-center p-3 sm:p-4 bg-slate-900/60 backdrop-blur-sm animate-in fade-in duration-150"
+      className="fixed inset-0 z-[999999] flex items-center justify-center p-3 sm:p-5 md:py-8 bg-slate-900/60 backdrop-blur-sm overflow-y-auto overscroll-contain animate-in fade-in duration-150"
     >
       <div
-        className="w-full max-w-lg bg-white rounded-xl shadow-2xl border border-slate-200 overflow-hidden flex flex-col max-h-[92vh] animate-in zoom-in-95 duration-200"
+        className="w-full max-w-lg bg-white rounded-2xl shadow-2xl border border-slate-200/90 overflow-hidden flex flex-col max-h-[86vh] my-auto animate-in zoom-in-95 duration-200"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}
-        <div className="px-5 py-4 border-b border-slate-200 bg-slate-50/70 flex items-center justify-between">
+        <div className="px-5 py-4 border-b border-slate-200 bg-white shrink-0 sticky top-0 z-10 flex items-center justify-between">
           <div className="flex items-center gap-2.5">
             <div className="w-8 h-8 rounded-lg bg-sky-100 text-[#0481A2] flex items-center justify-center">
               <Zap size={18} className="text-[#0481A2]" />
