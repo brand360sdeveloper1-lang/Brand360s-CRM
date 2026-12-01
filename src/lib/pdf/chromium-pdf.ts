@@ -84,13 +84,24 @@ async function launchChromiumBrowser(): Promise<Browser> {
   // Linux / Serverless (Netlify, AWS Lambda, Vercel)
   try {
     const chromium = (await import("@sparticuz/chromium")).default;
-    const execPath = await chromium.executablePath();
+    chromium.setGraphicsMode = false;
+
+    const localBinPath = path.join(process.cwd(), "node_modules", "@sparticuz", "chromium", "bin");
+    let execPath = "";
+    try {
+      execPath = await chromium.executablePath();
+    } catch {
+      if (fs.existsSync(localBinPath)) {
+        execPath = await chromium.executablePath(localBinPath);
+      }
+    }
+
     if (execPath) {
       return puppeteer.launch({
-        args: chromium.args,
+        args: await puppeteer.defaultArgs({ args: chromium.args, headless: "shell" }),
         defaultViewport: { width: 1200, height: 1600 },
         executablePath: execPath,
-        headless: true,
+        headless: "shell",
       });
     }
   } catch (err) {

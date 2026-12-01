@@ -42,7 +42,8 @@ export async function sendEmailWithResend(options: SendEmailOptions): Promise<Se
   if (!apiKey || apiKey === "your_resend_api_key_here" || apiKey.includes("your_resend_api_key")) {
     return {
       success: false,
-      error: "RESEND_API_KEY is not configured in .env.local. Please add your Resend API key to enable email sending.",
+      error:
+        "RESEND_API_KEY is missing in server environment variables. Please add RESEND_API_KEY in Netlify Site Configuration (or .env.local for local development) and redeploy.",
     };
   }
 
