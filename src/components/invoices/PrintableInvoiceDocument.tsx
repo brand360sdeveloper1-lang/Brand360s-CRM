@@ -281,31 +281,13 @@ export const PrintableInvoiceDocument = forwardRef<HTMLDivElement, PrintableInvo
                                   }
                                 >
                                   {deliverables.map((d: string, dIdx: number) => (
-                                    <li key={dIdx} className="flex items-start gap-2 min-w-0">
-                                      <svg
-                                        width="13"
-                                        height="13"
-                                        viewBox="0 0 16 16"
-                                        fill="none"
-                                        xmlns="http://www.w3.org/2000/svg"
-                                        className="shrink-0 mt-[2.5px]"
+                                    <li key={dIdx} className="flex items-start gap-2 min-w-0 leading-[16px]">
+                                      <span
+                                        aria-hidden="true"
+                                        className="text-[#0481A2] font-bold text-[13px] leading-[16px] shrink-0 select-none"
                                       >
-                                        <circle
-                                          cx="8"
-                                          cy="8"
-                                          r="7.5"
-                                          fill="#E6F5F9"
-                                          stroke="#0481A2"
-                                          strokeWidth="1"
-                                        />
-                                        <path
-                                          d="M4.8 8.3L7.0 10.5L11.4 5.6"
-                                          stroke="#0481A2"
-                                          strokeWidth="1.9"
-                                          strokeLinecap="round"
-                                          strokeLinejoin="round"
-                                        />
-                                      </svg>
+                                        •
+                                      </span>
                                       <span className="break-words leading-[16px]">{d}</span>
                                     </li>
                                   ))}
