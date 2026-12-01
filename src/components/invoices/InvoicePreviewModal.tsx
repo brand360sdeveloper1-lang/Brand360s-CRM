@@ -16,7 +16,6 @@ import {
 import { getCurrentUserProfileAction } from "@/app/actions/profile";
 import { fetchCrmSettingsAction } from "@/app/actions/settings";
 import { PrintableInvoiceDocument, DEFAULT_INVOICE_SETTINGS } from "@/components/invoices/PrintableInvoiceDocument";
-import { captureElementToPdfBase64, downloadElementAsPdf, PDF_HOST_WIDTH } from "@/lib/pdf/capture-pdf";
 
 interface InvoicePreviewModalProps {
   isOpen: boolean;
@@ -36,7 +35,6 @@ export function InvoicePreviewModal({
   onSuccess,
 }: InvoicePreviewModalProps) {
   const printRef = useRef<HTMLDivElement>(null);
-  const pdfRef = useRef<HTMLDivElement>(null);
   const [invoice, setInvoice] = useState<any>(initialInvoice || null);
   const [settings, setSettings] = useState<any>(initialSettings || null);
   const [isLoading, setIsLoading] = useState(false);
@@ -329,18 +327,33 @@ export function InvoicePreviewModal({
   };
 
   const handleDownloadPDF = async () => {
-    const target = pdfRef.current || printRef.current;
-    if (!target) return;
+    const targetId = invoice?.id || invoice?.invoiceNumber || invoice?.invoice_number;
+    if (!targetId) return;
     setIsDownloading(true);
     const invNum = invoice?.invoiceNumber || invoice?.invoice_number || "Tax-Invoice";
-    console.log("[InvoicePreviewModal] Starting crisp A4 PDF rendering for invoice:", invNum);
 
     try {
-      await downloadElementAsPdf(target, `${invNum}.pdf`);
-      console.log("[InvoicePreviewModal] PDF rendering & download completed successfully.");
+      const response = await fetch(`/api/invoices/${encodeURIComponent(targetId)}/pdf`, {
+        method: "GET",
+      });
+      if (!response.ok) {
+        const errData = await response.json().catch(() => ({}));
+        throw new Error(errData?.error || `PDF server returned status ${response.status}`);
+      }
+
+      const blob = await response.blob();
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = `${invNum}.pdf`;
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      URL.revokeObjectURL(url);
+
       success("PDF generated", "Invoice downloaded successfully.");
     } catch (err: any) {
-      console.error("[InvoicePreviewModal] PDF rendering error:", err);
+      console.error("[InvoicePreviewModal] Puppeteer PDF download error:", err);
       toastError("Download failed", err.message || "Failed to generate PDF.");
     } finally {
       setIsDownloading(false);
@@ -348,16 +361,13 @@ export function InvoicePreviewModal({
   };
 
   const handleSendEmail = async () => {
-    const target = pdfRef.current || printRef.current;
-    if (!invoice?.id || !target) return;
+    if (!invoice?.id) return;
     setIsSendingEmail(true);
     try {
       const invNum = invoice?.invoiceNumber || invoice?.invoice_number || "Tax-Invoice";
-      const pdfAttachment = await captureElementToPdfBase64(target, `${invNum}.pdf`);
       const res = await sendInvoiceEmailAction(
         invoice.id,
-        customEmail.trim() || undefined,
-        pdfAttachment
+        customEmail.trim() || undefined
       );
       if (res.success) {
         success("Invoice PDF emailed", `Sent ${invNum}.pdf to ${customEmail.trim() || client?.billingEmail || client?.billing_email || client?.email || "client"}.`);
@@ -810,30 +820,6 @@ export function InvoicePreviewModal({
           </div>
         </div>
       )}
-      {/* Dedicated crisp A4 offscreen host for identical Download PDF & Email PDF */}
-      <div
-        aria-hidden="true"
-        data-pdf-capture-host="true"
-        style={{
-          position: "fixed",
-          left: "-12000px",
-          top: 0,
-          width: PDF_HOST_WIDTH,
-          boxSizing: "border-box",
-          backgroundColor: "#ffffff",
-          opacity: 1,
-          pointerEvents: "none",
-          zIndex: -1,
-        }}
-      >
-        <PrintableInvoiceDocument
-          ref={pdfRef}
-          invoice={invoice}
-          settings={settingsData}
-          forPdf={true}
-          canEditDeliverables={false}
-        />
-      </div>
     </div>
   );
 }

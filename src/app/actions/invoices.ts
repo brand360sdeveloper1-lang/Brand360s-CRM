@@ -5,6 +5,9 @@ import { isSupabaseConfigured } from "@/lib/supabase/config";
 import { revalidatePath } from "next/cache";
 import { generateInvoiceNumberAction as generateNextInvoiceNumber } from "@/lib/invoices/invoice-number";
 import { sendEmailWithResend, buildInvoiceEmailHtml } from "@/lib/email/resend";
+import { fetchCrmSettingsAction } from "@/app/actions/settings";
+import { buildInvoicePdfDocumentHtml } from "@/lib/pdf/invoice-html-template";
+import { generatePdfBufferFromHtml } from "@/lib/pdf/chromium-pdf";
 
 export interface InvoiceActionState {
   error?: string | null;
@@ -663,63 +666,64 @@ export async function allocatePaymentToInvoiceAction(
 }
 
 /**
- * Dispatch an invoice email with the exact Tax Invoice PDF attached via Resend
+ * Dispatch an invoice email with the Chromium-rendered Tax Invoice PDF attached via Resend
  */
 export async function sendInvoiceEmailAction(
   invoiceId: string,
-  customRecipient?: string,
-  pdfAttachment?: { filename: string; contentBase64: string }
+  customRecipient?: string
 ): Promise<InvoiceActionState> {
   const supabase = await createClient();
 
-  if (!pdfAttachment?.contentBase64) {
-    return { error: "Invoice PDF could not be generated for attachment." };
+  const [invRes, settings] = await Promise.all([
+    fetchInvoiceByIdAction(invoiceId),
+    fetchCrmSettingsAction(),
+  ]);
+
+  if (!invRes?.success || !invRes?.data) {
+    return { error: invRes?.error || "Invoice not found or database query failed." };
   }
 
-  const { data: invoice, error } = await supabase
-    .from("invoices")
-    .select(`
-      id,
-      invoice_number,
-      due_date,
-      client:clients!client_id (
-        company_name,
-        email,
-        billing_email,
-        contact_person
-      )
-    `)
-    .eq("id", invoiceId)
-    .single();
-
-  const client = Array.isArray(invoice?.client) ? invoice.client[0] : invoice?.client;
-  const recipientEmail = customRecipient?.trim() || client?.billing_email?.trim() || client?.email?.trim();
-
-  if (error || !invoice) {
-    return { error: "Invoice not found or database query failed." };
-  }
+  const invoice = invRes.data;
+  const client = invoice.client || {};
+  const recipientEmail =
+    customRecipient?.trim() || client?.billing_email?.trim() || client?.email?.trim();
 
   if (!recipientEmail) {
-    return { error: "Client does not have a registered billing email address. Please specify a recipient email." };
+    return {
+      error: "Client does not have a registered billing email address. Please specify a recipient email.",
+    };
   }
 
+  let pdfBase64: string;
+  try {
+    const html = buildInvoicePdfDocumentHtml(invoice, settings);
+    const pdfBuffer = await generatePdfBufferFromHtml(html);
+    pdfBase64 = pdfBuffer.toString("base64");
+  } catch (pdfErr: any) {
+    console.error("[sendInvoiceEmailAction] Puppeteer PDF generation failed:", pdfErr);
+    return {
+      error: pdfErr?.message || "Failed to generate invoice PDF with Chromium.",
+    };
+  }
+
+  const invNum = invoice.invoice_number || invoice.invoiceNumber || "Tax-Invoice";
   const emailHtml = buildInvoiceEmailHtml({
-    invoiceNumber: invoice.invoice_number,
+    invoiceNumber: invNum,
     clientName: client?.company_name || "Valued Client",
     contactPerson: client?.contact_person,
     dueDate: invoice.due_date,
   });
 
-  const filename = pdfAttachment.filename || `${invoice.invoice_number || "Tax-Invoice"}.pdf`;
+  const filename = `${String(invNum).replace(/[^a-zA-Z0-9._-]/g, "_")}.pdf`;
 
   const sendResult = await sendEmailWithResend({
     to: recipientEmail,
-    subject: `Tax Invoice ${invoice.invoice_number} | BRAND 360s`,
+    subject: `Tax Invoice ${invNum} | BRAND 360s`,
     html: emailHtml,
     attachments: [
       {
         filename,
-        content: pdfAttachment.contentBase64,
+        content: pdfBase64,
         content_type: "application/pdf",
       },
     ],

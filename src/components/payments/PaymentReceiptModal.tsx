@@ -22,7 +22,6 @@ import {
   PaymentReceiptDetails,
 } from "@/app/actions/receipts";
 import { fetchCrmSettingsAction } from "@/app/actions/settings";
-import { captureElementToPdfBase64, downloadElementAsPdf, PDF_HOST_WIDTH } from "@/lib/pdf/capture-pdf";
 import { PrintableReceiptDocument } from "@/components/payments/PrintableReceiptDocument";
 
 interface PaymentReceiptModalProps {
@@ -41,7 +40,6 @@ export function PaymentReceiptModal({
   onSuccess,
 }: PaymentReceiptModalProps) {
   const printRef = useRef<HTMLDivElement>(null);
-  const pdfRef = useRef<HTMLDivElement>(null);
   const [receipt, setReceipt] = useState<PaymentReceiptDetails | null>(null);
   const [settings, setSettings] = useState<any>(null);
   const [isLoading, setIsLoading] = useState(false);
@@ -110,13 +108,30 @@ export function PaymentReceiptModal({
   };
 
   const handleDownloadPDF = async () => {
-    const target = pdfRef.current || printRef.current;
-    if (!target || !receipt) return;
+    const targetId = receipt?.id || receipt?.receiptNumber;
+    if (!targetId || !receipt) return;
     setIsDownloading(true);
 
     try {
       const recNum = receipt.receiptNumber || "Payment-Receipt";
-      await downloadElementAsPdf(target, `${recNum}.pdf`);
+      const response = await fetch(`/api/receipts/${encodeURIComponent(targetId)}/pdf`, {
+        method: "GET",
+      });
+      if (!response.ok) {
+        const errData = await response.json().catch(() => ({}));
+        throw new Error(errData?.error || `PDF server returned status ${response.status}`);
+      }
+
+      const blob = await response.blob();
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = `${recNum}.pdf`;
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      URL.revokeObjectURL(url);
+
       success("PDF generated", "Payment receipt downloaded successfully.");
     } catch (err: any) {
       console.error("Receipt PDF rendering error:", err);
@@ -149,17 +164,14 @@ export function PaymentReceiptModal({
   };
 
   const handleSendEmail = async () => {
-    const target = pdfRef.current || printRef.current;
-    if (!receipt?.id || !target) return;
+    if (!receipt?.id) return;
     setIsSendingEmail(true);
 
     try {
       const recNum = receipt.receiptNumber || "Payment-Receipt";
-      const pdfAttachment = await captureElementToPdfBase64(target, `${recNum}.pdf`);
       const res = await sendReceiptEmailAction(
         receipt.id,
-        customEmail.trim() || undefined,
-        pdfAttachment
+        customEmail.trim() || undefined
       );
       if (res.success) {
         success("Receipt PDF emailed", `Sent ${recNum}.pdf to ${customEmail.trim() || receipt.client?.email || "client"}.`);
@@ -375,27 +387,6 @@ export function PaymentReceiptModal({
           ) : null}
         </div>
       </div>
-
-      {/* Dedicated crisp A4 offscreen host for identical Download PDF & Email PDF */}
-      {receipt && (
-        <div
-          aria-hidden="true"
-          data-pdf-capture-host="true"
-          style={{
-            position: "fixed",
-            left: "-12000px",
-            top: 0,
-            width: PDF_HOST_WIDTH,
-            boxSizing: "border-box",
-            backgroundColor: "#ffffff",
-            opacity: 1,
-            pointerEvents: "none",
-            zIndex: -1,
-          }}
-        >
-          <PrintableReceiptDocument ref={pdfRef} receipt={receipt} settings={settings} forPdf={true} />
-        </div>
-      )}
     </div>
   );
 }
