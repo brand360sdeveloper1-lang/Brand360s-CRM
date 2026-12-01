@@ -77,30 +77,34 @@ export const PrintableInvoiceDocument = forwardRef<HTMLDivElement, PrintableInvo
         ref={ref}
         className={
           forPdf
-            ? "w-[794px] mx-auto px-6 py-4 bg-white text-slate-800 font-sans space-y-5"
+            ? "w-full max-w-full box-border px-4 py-2 bg-white text-slate-800 font-sans space-y-3.5"
             : "max-w-[780px] mx-auto p-8 bg-white border border-slate-200 rounded-lg shadow-xs space-y-6 text-slate-800 font-sans"
         }
       >
         {/* Top Brand Accent Bar (PDF polish) */}
-        {forPdf && <div className="h-1.5 w-full bg-[#243E76] rounded-full mb-3" />}
+        {forPdf && <div className="h-1.5 w-full bg-[#243E76] rounded-full" />}
 
         {/* Invoice Header */}
-        <div className="pdf-avoid-break flex items-start justify-between gap-6 pb-5 border-b-2 border-[#243E76]">
-          <div className="max-w-[58%]">
-            <div className="mb-2">
+        <div
+          className={`pdf-avoid-break flex items-start justify-between gap-4 border-b-2 border-[#243E76] ${
+            forPdf ? "pb-3" : "pb-5"
+          }`}
+        >
+          <div className="min-w-0 flex-1">
+            <div className="mb-1.5">
               <img
                 src={BRAND_LOGO_BASE64 || "/logo.webp"}
                 alt="BRAND 360s"
-                className="h-12 w-auto object-contain"
+                className={forPdf ? "h-10 w-auto object-contain" : "h-12 w-auto object-contain"}
                 onError={(e) => {
                   (e.currentTarget as HTMLImageElement).src = "/logo.webp";
                 }}
               />
             </div>
-            <p className="text-[11px] text-slate-600 mt-1.5 leading-relaxed">
+            <p className="text-[11px] text-slate-600 mt-1 leading-snug">
               {settingsData.company_address}
             </p>
-            <div className="text-[11px] text-slate-600 mt-1 space-y-0.5">
+            <div className="text-[10.5px] text-slate-600 mt-1 space-y-0.5">
               <p>
                 <strong className="text-slate-800">GSTIN:</strong>{" "}
                 <span className="font-mono">{settingsData.gstin}</span>{" "}
@@ -118,13 +122,13 @@ export const PrintableInvoiceDocument = forwardRef<HTMLDivElement, PrintableInvo
           </div>
 
           <div className="text-right shrink-0">
-            <span className="inline-block px-3.5 py-1 bg-[#243E76] text-white font-bold text-xs tracking-widest uppercase rounded">
+            <span className="inline-block px-3 py-1 bg-[#243E76] text-white font-bold text-xs tracking-widest uppercase rounded">
               TAX INVOICE
             </span>
-            <p className="font-mono text-sm font-bold text-slate-900 mt-2">
+            <p className="font-mono text-sm font-bold text-slate-900 mt-1.5">
               {invoice.invoiceNumber || invoice.invoice_number}
             </p>
-            <div className="text-[11px] text-slate-600 mt-2 space-y-0.5">
+            <div className="text-[11px] text-slate-600 mt-1.5 space-y-0.5">
               <p>
                 <strong className="text-slate-800">Invoice Date:</strong>{" "}
                 <span className="font-number">{invoice.issueDate || invoice.issue_date || "-"}</span>
@@ -142,27 +146,31 @@ export const PrintableInvoiceDocument = forwardRef<HTMLDivElement, PrintableInvo
         </div>
 
         {/* Client / Bill To & Tax Identification */}
-        <div className="pdf-avoid-break grid grid-cols-2 gap-6 p-4 bg-slate-50 rounded-lg border border-slate-200 text-xs">
-          <div>
-            <span className="font-bold text-[#0481A2] uppercase tracking-wider text-[10px] block mb-1">
+        <div
+          className={`pdf-avoid-break grid grid-cols-2 gap-5 bg-slate-50 rounded-lg border border-slate-200 text-xs ${
+            forPdf ? "p-3" : "p-4"
+          }`}
+        >
+          <div className="min-w-0 break-words">
+            <span className="font-bold text-[#0481A2] uppercase tracking-wider text-[10px] block mb-0.5">
               Billed To
             </span>
             <h4 className="font-bold text-slate-900 text-sm leading-snug">
               {client?.companyName || client?.company_name || "Client Company"}
             </h4>
-            <p className="text-slate-700 mt-0.5">
+            <p className="text-slate-700 mt-0.5 text-[11px]">
               Attn: {client?.contactPerson || client?.contact_person || "Finance Dept"}
             </p>
-            <p className="text-slate-600 mt-0.5 leading-snug">
+            <p className="text-slate-600 mt-0.5 leading-snug text-[11px]">
               {client?.address || client?.city || "Tamil Nadu, India"}
             </p>
             {clientContactLine && (
-              <p className="text-slate-500 mt-0.5 text-[11px]">{clientContactLine}</p>
+              <p className="text-slate-500 mt-0.5 text-[10.5px] break-all">{clientContactLine}</p>
             )}
           </div>
 
-          <div className="space-y-1 text-[11px] text-slate-700">
-            <span className="font-bold text-[#0481A2] uppercase tracking-wider text-[10px] block mb-1">
+          <div className="min-w-0 space-y-0.5 text-[11px] text-slate-700 break-words">
+            <span className="font-bold text-[#0481A2] uppercase tracking-wider text-[10px] block mb-0.5">
               Client Tax Identification
             </span>
             <p>
@@ -184,22 +192,22 @@ export const PrintableInvoiceDocument = forwardRef<HTMLDivElement, PrintableInvo
         </div>
 
         {/* Line Items Table */}
-        <div className="rounded-lg border border-slate-200 overflow-hidden">
+        <div className="rounded-lg border border-slate-200 overflow-hidden w-full">
           <table className="w-full text-left text-xs border-collapse">
             <thead>
-              <tr className="bg-[#243E76] text-white font-semibold">
-                <th className="py-2.5 px-3 w-8">#</th>
-                <th className="py-2.5 px-3">Service Deliverable / Description</th>
-                <th className="py-2.5 px-3 text-center w-12">Qty</th>
-                <th className="py-2.5 px-3 text-right w-24">Unit Price</th>
-                <th className="py-2.5 px-3 text-right w-20 whitespace-nowrap">Tax Rate</th>
-                <th className="py-2.5 px-3 text-right w-28">Total (₹)</th>
+              <tr className="bg-[#243E76] text-white font-semibold text-[11px]">
+                <th className="py-2 px-2.5 w-7">#</th>
+                <th className="py-2 px-2.5">Service Deliverable / Description</th>
+                <th className="py-2 px-2 text-center w-10">Qty</th>
+                <th className="py-2 px-2.5 text-right w-24">Unit Price</th>
+                <th className="py-2 px-2 text-right w-16 whitespace-nowrap">Tax Rate</th>
+                <th className="py-2 px-2.5 text-right w-24">Total (₹)</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-200 bg-white">
               {items.length === 0 ? (
                 <tr>
-                  <td colSpan={6} className="py-6 text-center text-slate-400">
+                  <td colSpan={6} className="py-5 text-center text-slate-400">
                     Standard Client Professional Services
                   </td>
                 </tr>
@@ -216,43 +224,47 @@ export const PrintableInvoiceDocument = forwardRef<HTMLDivElement, PrintableInvo
                   return (
                     <React.Fragment key={it.id || idx}>
                       <tr className="align-top pdf-avoid-break">
-                        <td className="py-2.5 px-3 text-slate-500 font-number">{idx + 1}</td>
-                        <td className="py-2.5 px-3">
+                        <td className="py-2 px-2.5 text-slate-500 font-number">{idx + 1}</td>
+                        <td className="py-2 px-2.5">
                           <div className="font-semibold text-slate-900">{it.description}</div>
                         </td>
-                        <td className="py-2.5 px-3 text-center font-number">{it.quantity || 1}</td>
-                        <td className="py-2.5 px-3 text-right font-number">
+                        <td className="py-2 px-2 text-center font-number">{it.quantity || 1}</td>
+                        <td className="py-2 px-2.5 text-right font-number whitespace-nowrap">
                           {formatINR(Number(it.unit_price) || 0)}
                         </td>
-                        <td className="py-2.5 px-3 text-right text-slate-600 font-number">
+                        <td className="py-2 px-2 text-right text-slate-600 font-number whitespace-nowrap">
                           {it.tax_rate || 18}%
                         </td>
-                        <td className="py-2.5 px-3 text-right font-bold text-slate-900 font-number">
+                        <td className="py-2 px-2.5 text-right font-bold text-slate-900 font-number whitespace-nowrap">
                           {formatINR(Number(it.total) || 0)}
                         </td>
                       </tr>
                       {(deliverables.length > 0 ||
                         (!forPdf && canEditDeliverables && onEditDeliverables && it.id && !isGovernmentFee)) && (
                         <tr className="pdf-avoid-break border-t-0">
-                          <td colSpan={6} className="px-3 pb-3 pt-0">
+                          <td colSpan={6} className={forPdf ? "px-2.5 pb-2 pt-0" : "px-3 pb-3 pt-0"}>
                             {deliverables.length > 0 && (
-                              <div className="rounded-md border border-slate-200 bg-slate-50/80 p-2.5 w-full">
-                                <div className="text-[10px] font-bold uppercase tracking-wider text-[#243E76] mb-1.5">
+                              <div
+                                className={`rounded-md border border-slate-200 bg-slate-50/80 w-full ${
+                                  forPdf ? "p-2" : "p-2.5"
+                                }`}
+                              >
+                                <div className="text-[9.5px] font-bold uppercase tracking-wider text-[#243E76] mb-1">
                                   Deliverables Included
                                 </div>
                                 <ul
                                   className={
                                     forPdf
-                                      ? "grid grid-cols-2 gap-x-5 gap-y-1 text-[10.5px] text-slate-700 font-normal leading-snug"
+                                      ? "grid grid-cols-2 gap-x-4 gap-y-0.5 text-[10px] text-slate-700 font-normal leading-snug"
                                       : "grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-x-4 gap-y-1 text-[11px] text-slate-600 font-normal"
                                   }
                                 >
                                   {deliverables.map((d: string, dIdx: number) => (
-                                    <li key={dIdx} className="flex items-start gap-1.5">
-                                      <span className="inline-flex items-center justify-center w-3 h-3 rounded-full bg-[#0481A2]/15 text-[#0481A2] shrink-0 mt-[2px]">
+                                    <li key={dIdx} className="flex items-start gap-1.5 min-w-0">
+                                      <span className="inline-flex items-center justify-center w-2.5 h-2.5 rounded-full bg-[#0481A2]/15 text-[#0481A2] shrink-0 mt-[2px]">
                                         <svg
-                                          width="8"
-                                          height="8"
+                                          width="7"
+                                          height="7"
                                           viewBox="0 0 12 12"
                                           fill="none"
                                           xmlns="http://www.w3.org/2000/svg"
@@ -266,7 +278,7 @@ export const PrintableInvoiceDocument = forwardRef<HTMLDivElement, PrintableInvo
                                           />
                                         </svg>
                                       </span>
-                                      <span>{d}</span>
+                                      <span className="break-words">{d}</span>
                                     </li>
                                   ))}
                                 </ul>
@@ -294,10 +306,14 @@ export const PrintableInvoiceDocument = forwardRef<HTMLDivElement, PrintableInvo
         </div>
 
         {/* Totals & Tax Breakdown */}
-        <div className="pdf-avoid-break grid grid-cols-2 gap-6 pt-3 border-t border-slate-200">
+        <div className="pdf-avoid-break grid grid-cols-2 gap-5 pt-2 border-t border-slate-200">
           {/* Payment Instructions & Bank Details */}
-          <div className="p-4 bg-slate-50 border border-slate-200 rounded-lg text-[11px] space-y-1.5 self-start">
-            <h5 className="font-bold text-[#243E76] uppercase tracking-wider text-[11px] pb-1 border-b border-slate-200">
+          <div
+            className={`bg-slate-50 border border-slate-200 rounded-lg text-[10.5px] space-y-1 self-start min-w-0 break-words ${
+              forPdf ? "p-3" : "p-4"
+            }`}
+          >
+            <h5 className="font-bold text-[#243E76] uppercase tracking-wider text-[10.5px] pb-1 border-b border-slate-200">
               Remittance / Bank Account Details
             </h5>
             <p>
@@ -321,10 +337,10 @@ export const PrintableInvoiceDocument = forwardRef<HTMLDivElement, PrintableInvo
           </div>
 
           {/* Financial Calculation Column */}
-          <div className="space-y-1.5 text-xs">
-            <div className="flex justify-between py-1 border-b border-slate-100">
+          <div className="space-y-1 text-[11.5px] min-w-0">
+            <div className="flex justify-between py-0.5 border-b border-slate-100">
               <span className="text-slate-600">Service Fee:</span>
-              <span className="font-semibold text-slate-800 font-number">
+              <span className="font-semibold text-slate-800 font-number whitespace-nowrap">
                 {formatINR(originalServiceAmount)}
               </span>
             </div>
@@ -334,64 +350,76 @@ export const PrintableInvoiceDocument = forwardRef<HTMLDivElement, PrintableInvo
                   ? Number(invoice.govt_fee)
                   : Math.max(0, Math.round((totalAmount - negotiatedServiceAmount - taxAmount) * 100) / 100);
               return govtFeeVal > 0 ? (
-                <div className="flex justify-between py-1 border-b border-slate-100">
-                  <span className="text-slate-600">Government Fee (Pure Agent Reimbursement):</span>
-                  <span className="font-semibold text-slate-800 font-number">{formatINR(govtFeeVal)}</span>
+                <div className="flex justify-between py-0.5 border-b border-slate-100">
+                  <span className="text-slate-600">Government Fee (Pure Agent):</span>
+                  <span className="font-semibold text-slate-800 font-number whitespace-nowrap">
+                    {formatINR(govtFeeVal)}
+                  </span>
                 </div>
               ) : null;
             })()}
             {discountAmount > 0 && (
-              <div className="flex justify-between py-1 border-b border-slate-100 text-emerald-700">
+              <div className="flex justify-between py-0.5 border-b border-slate-100 text-emerald-700">
                 <span>Discount ({discountPct}%):</span>
-                <span className="font-semibold font-number">-{formatINR(discountAmount)}</span>
+                <span className="font-semibold font-number whitespace-nowrap">
+                  -{formatINR(discountAmount)}
+                </span>
               </div>
             )}
 
-            <div className="flex justify-between py-1 border-b border-slate-100">
+            <div className="flex justify-between py-0.5 border-b border-slate-100">
               <span className="text-slate-600">Taxable Amount:</span>
-              <span className="font-semibold text-slate-800 font-number">
+              <span className="font-semibold text-slate-800 font-number whitespace-nowrap">
                 {formatINR(negotiatedServiceAmount)}
               </span>
             </div>
 
             {/* GST Breakdown (CGST/SGST or IGST) */}
             {isInterState ? (
-              <div className="flex justify-between py-1 border-b border-slate-100 text-slate-600">
+              <div className="flex justify-between py-0.5 border-b border-slate-100 text-slate-600">
                 <span>Integrated GST (IGST @ {taxRate}%):</span>
-                <span className="font-semibold font-number">{formatINR(taxAmount)}</span>
+                <span className="font-semibold font-number whitespace-nowrap">
+                  {formatINR(taxAmount)}
+                </span>
               </div>
             ) : (
               <>
-                <div className="flex justify-between py-1 border-b border-slate-100 text-slate-600">
+                <div className="flex justify-between py-0.5 border-b border-slate-100 text-slate-600">
                   <span>Central GST (CGST @ {taxRate / 2}%):</span>
-                  <span className="font-semibold font-number">{formatINR(taxAmount / 2)}</span>
+                  <span className="font-semibold font-number whitespace-nowrap">
+                    {formatINR(taxAmount / 2)}
+                  </span>
                 </div>
-                <div className="flex justify-between py-1 border-b border-slate-100 text-slate-600">
+                <div className="flex justify-between py-0.5 border-b border-slate-100 text-slate-600">
                   <span>State GST (SGST @ {taxRate / 2}%):</span>
-                  <span className="font-semibold font-number">{formatINR(taxAmount / 2)}</span>
+                  <span className="font-semibold font-number whitespace-nowrap">
+                    {formatINR(taxAmount / 2)}
+                  </span>
                 </div>
               </>
             )}
 
-            <div className="flex justify-between py-2 border-b-2 border-[#243E76] text-sm font-bold text-[#243E76]">
+            <div className="flex justify-between py-1.5 border-b-2 border-[#243E76] text-sm font-bold text-[#243E76]">
               <span>Total Invoice Value:</span>
-              <span className="font-number">{formatINR(totalAmount)}</span>
+              <span className="font-number whitespace-nowrap">{formatINR(totalAmount)}</span>
             </div>
 
-            <div className="flex justify-between py-1 text-slate-600">
+            <div className="flex justify-between py-0.5 text-slate-600">
               <span>Amount Paid / Credited:</span>
-              <span className="font-semibold text-emerald-700 font-number">{formatINR(amountPaid)}</span>
+              <span className="font-semibold text-emerald-700 font-number whitespace-nowrap">
+                {formatINR(amountPaid)}
+              </span>
             </div>
 
             <div
-              className={`flex justify-between items-center py-2 px-2.5 rounded text-sm font-bold ${
+              className={`flex justify-between items-center py-1.5 px-2.5 rounded text-xs font-bold ${
                 balanceDue > 0
                   ? "bg-rose-50 text-rose-700 border border-rose-200"
                   : "bg-emerald-50 text-emerald-700 border border-emerald-200"
               }`}
             >
               <span>{balanceDue > 0 ? "Balance Payable:" : "Status:"}</span>
-              <span className="font-number">
+              <span className="font-number whitespace-nowrap">
                 {balanceDue > 0 ? formatINR(balanceDue) : "Paid in Full"}
               </span>
             </div>
@@ -400,9 +428,9 @@ export const PrintableInvoiceDocument = forwardRef<HTMLDivElement, PrintableInvo
 
         {/* Bottom Grid: Trust QR (Left) + Payment Receipts & Allocation History (Right) */}
         <div
-          className={`pdf-avoid-break pt-4 border-t border-slate-200 grid ${
-            forPdf ? "grid-cols-[155px_1fr]" : "grid-cols-1 md:grid-cols-[165px_1fr]"
-          } gap-5 items-start`}
+          className={`pdf-avoid-break pt-3 border-t border-slate-200 grid ${
+            forPdf ? "grid-cols-[128px_1fr]" : "grid-cols-1 md:grid-cols-[165px_1fr]"
+          } gap-4 items-start`}
         >
           {/* BRAND360s Trust QR Section */}
           <div className="rounded-lg border border-slate-200 overflow-hidden bg-white">
@@ -414,26 +442,26 @@ export const PrintableInvoiceDocument = forwardRef<HTMLDivElement, PrintableInvo
           </div>
 
           {/* Payment Receipts & Allocation History */}
-          <div>
+          <div className="min-w-0">
             {invoice.allocations && invoice.allocations.length > 0 ? (
               <div>
-                <div className="flex items-center justify-between mb-2">
-                  <h5 className="font-bold text-[#243E76] uppercase tracking-wider text-[11px] flex items-center gap-1.5">
-                    <span>Payment Receipts &amp; Allocation History</span>
+                <div className="flex items-center justify-between mb-1.5">
+                  <h5 className="font-bold text-[#243E76] uppercase tracking-wider text-[10.5px]">
+                    Payment Receipts &amp; Allocation History
                   </h5>
-                  <span className="text-[10px] text-slate-500 font-medium">
+                  <span className="text-[10px] text-slate-500 font-medium whitespace-nowrap">
                     Total Credited: <strong className="text-emerald-700">{formatINR(amountPaid)}</strong>
                   </span>
                 </div>
                 <div className={forPdf ? "rounded border border-slate-200 overflow-hidden" : "overflow-x-auto rounded border border-slate-200"}>
-                  <table className="w-full text-left text-[11px] border-collapse bg-slate-50/50">
+                  <table className="w-full text-left text-[10.5px] border-collapse bg-slate-50/50">
                     <thead>
                       <tr className="bg-slate-100 text-slate-700 font-semibold border-b border-slate-200">
-                        <th className="py-1.5 px-2.5">Date</th>
-                        <th className="py-1.5 px-2.5">Method</th>
-                        <th className="py-1.5 px-2.5">Reference / UTR</th>
-                        <th className="py-1.5 px-2.5 text-center">Status</th>
-                        <th className="py-1.5 px-2.5 text-right font-bold">Allocated Amount</th>
+                        <th className="py-1.5 px-2">Date</th>
+                        <th className="py-1.5 px-2">Method</th>
+                        <th className="py-1.5 px-2">Ref / UTR</th>
+                        <th className="py-1.5 px-2 text-center">Status</th>
+                        <th className="py-1.5 px-2 text-right font-bold">Allocated</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-slate-200 bg-white">
@@ -442,16 +470,16 @@ export const PrintableInvoiceDocument = forwardRef<HTMLDivElement, PrintableInvo
                         const allocAmt = Number(alloc.allocated_amount) || 0;
                         return (
                           <tr key={alloc.id || idx}>
-                            <td className="py-1.5 px-2.5 font-medium text-slate-800 font-number">
+                            <td className="py-1.5 px-2 font-medium text-slate-800 font-number whitespace-nowrap">
                               {pay.payment_date || alloc.created_at?.split("T")[0] || "-"}
                             </td>
-                            <td className="py-1.5 px-2.5 text-slate-600">
+                            <td className="py-1.5 px-2 text-slate-600">
                               {pay.payment_method || "Bank Transfer"}
                             </td>
-                            <td className="py-1.5 px-2.5 font-mono text-[10px] text-slate-500">
+                            <td className="py-1.5 px-2 font-mono text-[9.5px] text-slate-500 break-all">
                               {pay.transaction_ref || "-"}
                             </td>
-                            <td className="py-1.5 px-2.5 text-center">
+                            <td className="py-1.5 px-2 text-center">
                               <span
                                 className={`inline-block px-1.5 py-0.5 rounded text-[9px] font-semibold border ${
                                   pay.status === "Verified"
@@ -462,7 +490,7 @@ export const PrintableInvoiceDocument = forwardRef<HTMLDivElement, PrintableInvo
                                 {pay.status || "Verified"}
                               </span>
                             </td>
-                            <td className="py-1.5 px-2.5 text-right font-bold text-emerald-700 font-number">
+                            <td className="py-1.5 px-2 text-right font-bold text-emerald-700 font-number whitespace-nowrap">
                               +{formatINR(allocAmt)}
                             </td>
                           </tr>
@@ -473,7 +501,7 @@ export const PrintableInvoiceDocument = forwardRef<HTMLDivElement, PrintableInvo
                 </div>
               </div>
             ) : (
-              <div className="p-3 rounded-lg bg-slate-50/70 border border-slate-100 text-[11px] text-slate-500 italic">
+              <div className="p-3 rounded-lg bg-slate-50/70 border border-slate-100 text-[10.5px] text-slate-500 italic">
                 No payment allocations recorded yet. Kindly share UTR / transaction reference upon remittance.
               </div>
             )}
@@ -481,15 +509,19 @@ export const PrintableInvoiceDocument = forwardRef<HTMLDivElement, PrintableInvo
         </div>
 
         {/* Terms and Signature */}
-        <div className="pdf-avoid-break pt-5 border-t border-slate-200 grid grid-cols-2 gap-6 text-[10px] text-slate-500">
-          <div>
-            <strong className="block text-slate-700 uppercase tracking-wider mb-1">
+        <div
+          className={`pdf-avoid-break border-t border-slate-200 grid grid-cols-2 gap-6 text-[10px] text-slate-500 ${
+            forPdf ? "pt-3" : "pt-5"
+          }`}
+        >
+          <div className="min-w-0">
+            <strong className="block text-slate-700 uppercase tracking-wider mb-0.5">
               Terms &amp; Conditions
             </strong>
             <p className="leading-relaxed">{invoice.terms || settingsData.terms_conditions}</p>
           </div>
 
-          <div className="text-right flex flex-col justify-end items-end">
+          <div className="text-right flex flex-col justify-end items-end shrink-0">
             <div className="w-40 border-b border-slate-400 pb-1 mb-1 font-bold text-slate-800 text-xs">
               {settingsData.company_name}
             </div>

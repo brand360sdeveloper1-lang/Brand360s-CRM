@@ -1,6 +1,12 @@
 "use client";
 
 /**
+ * Exact printable inner width for A4 (210mm) with 6mm left & right margins.
+ * Must match [data-pdf-capture-host] width so html2pdf's container never clips content.
+ */
+export const PDF_HOST_WIDTH = "198mm";
+
+/**
  * Wait for webfonts and all <img> elements inside an HTML container to finish
  * loading & decoding so logos, trust QR badges, stamps, and typography render sharply.
  */
@@ -48,7 +54,7 @@ export async function waitForPdfAssets(container: HTMLElement, timeoutMs = 6000)
 
 function buildHtml2PdfOptions(filename: string) {
   return {
-    margin: [8, 6, 8, 6] as [number, number, number, number],
+    margin: [6, 6, 6, 6] as [number, number, number, number],
     filename,
     image: { type: "png" as const, quality: 1.0 },
     pagebreak: {
@@ -64,16 +70,6 @@ function buildHtml2PdfOptions(filename: string) {
       scrollY: 0,
       windowWidth: 1024,
       logging: false,
-      onclone: (_clonedDoc: Document, clonedEl: HTMLElement) => {
-        const host = clonedEl.closest("[data-pdf-capture-host]") as HTMLElement | null;
-        if (host) {
-          host.style.position = "static";
-          host.style.left = "0";
-          host.style.top = "0";
-          host.style.transform = "none";
-          host.style.margin = "0";
-        }
-      },
     },
     jsPDF: { unit: "mm", format: "a4", orientation: "portrait" as const, compress: true },
   };

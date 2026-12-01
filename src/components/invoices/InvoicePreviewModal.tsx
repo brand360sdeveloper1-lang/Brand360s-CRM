@@ -16,7 +16,7 @@ import {
 import { getCurrentUserProfileAction } from "@/app/actions/profile";
 import { fetchCrmSettingsAction } from "@/app/actions/settings";
 import { PrintableInvoiceDocument, DEFAULT_INVOICE_SETTINGS } from "@/components/invoices/PrintableInvoiceDocument";
-import { captureElementToPdfBase64, downloadElementAsPdf } from "@/lib/pdf/capture-pdf";
+import { captureElementToPdfBase64, downloadElementAsPdf, PDF_HOST_WIDTH } from "@/lib/pdf/capture-pdf";
 
 interface InvoicePreviewModalProps {
   isOpen: boolean;
@@ -818,7 +818,8 @@ export function InvoicePreviewModal({
           position: "fixed",
           left: "-12000px",
           top: 0,
-          width: "794px",
+          width: PDF_HOST_WIDTH,
+          boxSizing: "border-box",
           backgroundColor: "#ffffff",
           opacity: 1,
           pointerEvents: "none",

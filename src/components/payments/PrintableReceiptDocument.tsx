@@ -103,7 +103,7 @@ export const PrintableReceiptDocument = forwardRef<HTMLDivElement, PrintableRece
         ref={ref}
         className={
           forPdf
-            ? "w-[794px] mx-auto bg-white text-slate-800 font-sans border border-slate-200 rounded-xl overflow-hidden flex flex-col justify-between"
+            ? "w-full max-w-full box-border bg-white text-slate-800 font-sans border border-slate-200 rounded-xl overflow-hidden flex flex-col justify-between"
             : "bg-white rounded-2xl shadow-sm border border-slate-200/90 w-full max-w-2xl text-slate-800 font-sans relative flex flex-col justify-between h-auto self-start"
         }
       >

@@ -22,7 +22,7 @@ import {
   PaymentReceiptDetails,
 } from "@/app/actions/receipts";
 import { fetchCrmSettingsAction } from "@/app/actions/settings";
-import { captureElementToPdfBase64, downloadElementAsPdf } from "@/lib/pdf/capture-pdf";
+import { captureElementToPdfBase64, downloadElementAsPdf, PDF_HOST_WIDTH } from "@/lib/pdf/capture-pdf";
 import { PrintableReceiptDocument } from "@/components/payments/PrintableReceiptDocument";
 
 interface PaymentReceiptModalProps {
@@ -385,7 +385,8 @@ export function PaymentReceiptModal({
             position: "fixed",
             left: "-12000px",
             top: 0,
-            width: "794px",
+            width: PDF_HOST_WIDTH,
+            boxSizing: "border-box",
             backgroundColor: "#ffffff",
             opacity: 1,
             pointerEvents: "none",
