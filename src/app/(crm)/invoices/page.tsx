@@ -3,7 +3,8 @@
 import { useEffect, useState, useCallback, useRef } from "react";
 import Link from "next/link";
 import { FileText, Search, Plus, Mail, Download, CheckCircle2, Clock, AlertCircle, RefreshCw, Eye, XCircle, MessageSquare, Loader2 } from "lucide-react";
-import { fetchInvoicesAction, sendInvoiceEmailAction, cancelInvoiceAction } from "@/app/actions/invoices";
+import { fetchInvoicesAction, cancelInvoiceAction } from "@/app/actions/invoices";
+import { useInvoicePdfEmail } from "@/lib/pdf/useInvoicePdfEmail";
 import { formatINR } from "@/lib/utils";
 import { CreateInvoiceModal } from "@/components/invoices/CreateInvoiceModal";
 import { InvoicePreviewModal } from "@/components/invoices/InvoicePreviewModal";
@@ -23,6 +24,7 @@ export default function InvoicesPage() {
   const [cancellingId, setCancellingId] = useState<string | null>(null);
 
   const { success, error: toastError } = useToast();
+  const { sendInvoicePdfEmail, offscreenPdfPortal } = useInvoicePdfEmail();
   const requestIdRef = useRef(0);
 
   const loadData = useCallback(async () => {
@@ -51,30 +53,19 @@ export default function InvoicesPage() {
   }, [loadData]);
 
   const handleSendEmail = async (invoiceId: string, invoiceObj?: any) => {
-    let emailToSend: string | undefined = undefined;
     const inv = invoiceObj || invoices.find((i) => i.id === invoiceId);
-
-    // If client email is missing or empty, ask user for recipient email
-    const existingEmail = inv?.client?.email || inv?.email;
-    if (!existingEmail || !existingEmail.trim()) {
-      const prompted = prompt(
-        `Client has no registered email on file for ${inv?.companyName || "this invoice"}.\nPlease enter recipient email address:`
-      );
-      if (!prompted || !prompted.trim()) return;
-      emailToSend = prompted.trim();
-    }
-
     setSendingId(invoiceId);
     try {
-      const res = await sendInvoiceEmailAction(invoiceId, emailToSend);
+      const res = await sendInvoicePdfEmail(invoiceId, inv);
+      if (res.cancelled) return;
       if (res.success) {
-        success("Invoice Dispatched via Resend", `Sent to ${emailToSend || existingEmail || "client"}.`);
+        success("Invoice PDF Dispatched via Resend", `Sent PDF attachment to ${res.recipient || "client"}.`);
         loadData();
       } else if (res.error) {
         toastError("Email delivery failed", res.error);
       }
-    } catch {
-      toastError("Delivery failed", "Server connection error while connecting to Resend.");
+    } catch (err: any) {
+      toastError("Delivery failed", err?.message || "Failed to generate or dispatch invoice PDF.");
     } finally {
       setSendingId(null);
     }
@@ -391,8 +382,11 @@ export default function InvoicesPage() {
           invoiceId={previewInvoice.id}
           isOpen={!!previewInvoice}
           onClose={() => setPreviewInvoice(null)}
+          onSuccess={() => loadData()}
         />
       )}
+
+      {offscreenPdfPortal}
     </div>
   );
 }

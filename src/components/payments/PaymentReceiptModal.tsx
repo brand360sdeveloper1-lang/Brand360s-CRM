@@ -28,6 +28,7 @@ import {
   PaymentReceiptDetails,
 } from "@/app/actions/receipts";
 import { fetchCrmSettingsAction } from "@/app/actions/settings";
+import { captureElementToPdfBase64 } from "@/lib/pdf/capture-pdf";
 import { BRAND_LOGO_BASE64 } from "@/lib/brandLogoBase64";
 
 interface PaymentReceiptModalProps {
@@ -160,19 +161,25 @@ export function PaymentReceiptModal({
   };
 
   const handleSendEmail = async () => {
-    if (!receipt?.id) return;
+    if (!receipt?.id || !printRef.current) return;
     setIsSendingEmail(true);
 
     try {
-      const res = await sendReceiptEmailAction(receipt.id, customEmail.trim() || undefined);
+      const recNum = receipt.receiptNumber || "Payment-Receipt";
+      const pdfAttachment = await captureElementToPdfBase64(printRef.current, `${recNum}.pdf`);
+      const res = await sendReceiptEmailAction(
+        receipt.id,
+        customEmail.trim() || undefined,
+        pdfAttachment
+      );
       if (res.success) {
-        success("Receipt emailed", `Sent to ${customEmail.trim() || receipt.client?.email || "client"}.`);
+        success("Receipt PDF emailed", `Sent ${recNum}.pdf to ${customEmail.trim() || receipt.client?.email || "client"}.`);
         setShowEmailInput(false);
       } else {
         toastError("Email dispatch failed", res.error);
       }
-    } catch {
-      toastError("Delivery failed", "Server connection error.");
+    } catch (err: any) {
+      toastError("Delivery failed", err?.message || "Failed to generate or dispatch receipt PDF.");
     } finally {
       setIsSendingEmail(false);
     }

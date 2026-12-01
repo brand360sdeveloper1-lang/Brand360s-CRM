@@ -3,7 +3,8 @@
 import { useEffect, useState, useCallback, useRef } from "react";
 import { Plus, CreditCard, Calendar, CheckCircle2, Clock, AlertCircle, Edit2, Trash2, RefreshCw, FileText, Eye, Mail, Receipt, Ban, FileSignature, MessageSquare, Loader2 } from "lucide-react";
 import { fetchClientFinancialsAction, deleteInstallmentAction } from "@/app/actions/payments";
-import { fetchInvoicesAction, sendInvoiceEmailAction, cancelInvoiceAction, voidInvoiceAction } from "@/app/actions/invoices";
+import { fetchInvoicesAction, cancelInvoiceAction, voidInvoiceAction } from "@/app/actions/invoices";
+import { useInvoicePdfEmail } from "@/lib/pdf/useInvoicePdfEmail";
 import { fetchContractAmendmentsAction, ContractAmendmentRecord } from "@/app/actions/contract-amendments";
 import { ContractAmendmentModal } from "@/components/clients/ContractAmendmentModal";
 import { formatINR } from "@/lib/utils";
@@ -55,6 +56,7 @@ export function ClientPaymentsTab({
   } | null>(null);
 
   const { success, error: toastError } = useToast();
+  const { sendInvoicePdfEmail, offscreenPdfPortal } = useInvoicePdfEmail();
   const requestIdRef = useRef(0);
 
   const loadData = useCallback(async (silent = false) => {
@@ -114,29 +116,19 @@ export function ClientPaymentsTab({
   };
 
   const handleSendInvoiceEmail = async (invoiceId: string, invoiceObj?: any) => {
-    let emailToSend: string | undefined = undefined;
     const inv = invoiceObj || clientInvoices.find((i: any) => i.id === invoiceId);
-
-    const existingEmail = inv?.client?.email || inv?.email;
-    if (!existingEmail || !existingEmail.trim()) {
-      const prompted = prompt(
-        `Client has no registered email on file for ${inv?.companyName || "this invoice"}.\nPlease enter recipient email address:`
-      );
-      if (!prompted || !prompted.trim()) return;
-      emailToSend = prompted.trim();
-    }
-
     setSendingInvoiceId(invoiceId);
     try {
-      const res = await sendInvoiceEmailAction(invoiceId, emailToSend);
+      const res = await sendInvoicePdfEmail(invoiceId, inv);
+      if (res.cancelled) return;
       if (res.success) {
-        success("Invoice sent via Resend", `Dispatched to ${emailToSend || existingEmail || "client"}.`);
-        loadData();
+        success("Invoice PDF sent via Resend", `Dispatched PDF attachment to ${res.recipient || "client"}.`);
+        loadData(true);
       } else {
         toastError("Email dispatch failed", res.error || "Unable to send invoice email.");
       }
-    } catch {
-      toastError("Email dispatch failed", "Server connection error while connecting to Resend.");
+    } catch (err: any) {
+      toastError("Email dispatch failed", err?.message || "Failed to generate or dispatch invoice PDF.");
     } finally {
       setSendingInvoiceId(null);
     }
@@ -520,13 +512,12 @@ export function ClientPaymentsTab({
                             )}
                           </td>
                           <td className="py-2.5 px-3 text-center">
-                            <span className={`inline-flex items-center px-2 py-0.5 rounded text-[10px] font-semibold ${
-                              inv.status === "Paid"
-                                ? "bg-emerald-50 text-emerald-700"
-                                : inv.status === "Cancelled" || inv.status === "Void"
+                            <span className={`inline-flex items-center px-2 py-0.5 rounded text-[10px] font-semibold ${inv.status === "Paid"
+                              ? "bg-emerald-50 text-emerald-700"
+                              : inv.status === "Cancelled" || inv.status === "Void"
                                 ? "bg-slate-100 text-slate-500 line-through"
                                 : "bg-sky-50 text-sky-700"
-                            }`}>
+                              }`}>
                               {inv.status}
                             </span>
                           </td>
@@ -666,6 +657,8 @@ export function ClientPaymentsTab({
         onClose={() => setAllocatingPayment(null)}
         onSuccess={() => loadData(true)}
       />
+
+      {offscreenPdfPortal}
     </div>
   );
 }

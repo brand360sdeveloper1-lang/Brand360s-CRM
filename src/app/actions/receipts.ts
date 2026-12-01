@@ -409,12 +409,17 @@ export async function fetchPaymentReceiptDetailsAction(receiptIdOrPaymentId: str
 }
 
 /**
- * Dispatch a Payment Receipt Email to the client via Resend
+ * Dispatch a Payment Receipt Email with the exact Receipt PDF attached via Resend
  */
 export async function sendReceiptEmailAction(
   receiptId: string,
-  customRecipient?: string
+  customRecipient?: string,
+  pdfAttachment?: { filename: string; contentBase64: string }
 ): Promise<{ success: boolean; error?: string }> {
+  if (!pdfAttachment?.contentBase64) {
+    return { success: false, error: "Payment receipt PDF could not be generated for attachment." };
+  }
+
   const receiptRes = await fetchPaymentReceiptDetailsAction(receiptId);
   if (!receiptRes.success || !receiptRes.receipt) {
     return { success: false, error: receiptRes.error || "Receipt not found." };
@@ -432,16 +437,21 @@ export async function sendReceiptEmailAction(
     clientName: receipt.client?.companyName || "Valued Client",
     contactPerson: receipt.client?.contactPerson,
     paymentDate: receipt.paymentDate,
-    amountReceived: Number(receipt.amountReceived) || 0,
-    paymentMethod: receipt.paymentMethod || "Electronic Transfer",
-    transactionRef: receipt.transactionRef,
-    invoiceNumber: receipt.invoice?.invoiceNumber,
   });
+
+  const filename = pdfAttachment.filename || `${receipt.receiptNumber || "Payment-Receipt"}.pdf`;
 
   const sendResult = await sendEmailWithResend({
     to: recipientEmail,
     subject: `Official Payment Receipt ${receipt.receiptNumber} | BRAND 360s`,
     html: emailHtml,
+    attachments: [
+      {
+        filename,
+        content: pdfAttachment.contentBase64,
+        content_type: "application/pdf",
+      },
+    ],
   });
 
   if (!sendResult.success) {
