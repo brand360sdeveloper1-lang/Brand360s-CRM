@@ -763,6 +763,17 @@ export async function fetchComprehensiveReportsAction(
       clientPrimaryRepMap.set(c.id, getClientPrimaryRepId(c));
     });
 
+    // Resolve client follow-up owner: prefer non-CEO assigned_to, else fall back to client's primary salesperson
+    const getClientFollowupRepId = (cf: any): string | null => {
+      if (cf.assigned_to && !ceoIds.has(cf.assigned_to)) {
+        return cf.assigned_to;
+      }
+      if (cf.client_id && clientPrimaryRepMap.has(cf.client_id)) {
+        return clientPrimaryRepMap.get(cf.client_id) || null;
+      }
+      return null;
+    };
+
     // Helper: check if client belongs to salespersonId (strict 1-to-1 primary owner so All === sum of reps)
     const clientMatchesSalesperson = (c: any, repId: string) => {
       const primaryRep = clientPrimaryRepMap.get(c.id);
@@ -798,7 +809,9 @@ export async function fetchComprehensiveReportsAction(
       const filteredClientIds = new Set(visibleClients.map((c: any) => c.id));
       visibleServices = rawServices.filter((s: any) => filteredClientIds.has(s.client_id));
       visibleFollowups = rawFollowups.filter((f: any) => f.assigned_to === salespersonId);
-      visibleClientFollowups = rawClientFollowups.filter((cf: any) => cf.assigned_to === salespersonId);
+      visibleClientFollowups = rawClientFollowups.filter(
+        (cf: any) => getClientFollowupRepId(cf) === salespersonId
+      );
       visibleRenewals = rawRenewals.filter(
         (r: any) => r.salesperson_id === salespersonId || filteredClientIds.has(r.client_id)
       );
@@ -1296,7 +1309,9 @@ export async function fetchComprehensiveReportsAction(
       const repActiveLeadFollowups = repProspects.filter(
         (f: any) => f.hasActivityLogged || f.status !== "Pending" || Boolean(f.converted_client_id)
       ).length;
-      const repClientFollowups = dateFilteredClientFollowups.filter((cf: any) => cf.assigned_to === p.id).length;
+      const repClientFollowups = dateFilteredClientFollowups.filter(
+        (cf: any) => getClientFollowupRepId(cf) === p.id
+      ).length;
 
       const prospectsHandled = repProspects.length;
       const followupsLogged = repActiveLeadFollowups + repClientFollowups;
@@ -1679,12 +1694,13 @@ export async function fetchComprehensiveReportsAction(
     partiallyPaidReceived = Math.round(partiallyPaidReceived);
     const clientFollowupsList: ClientFollowupReportItem[] = visibleClientFollowups.map((cf: any) => {
       const cl = clientMap.get(cf.client_id);
-      const rep = cf.assigned_to ? profileMap.get(cf.assigned_to) : null;
+      const resolvedRepId = getClientFollowupRepId(cf);
+      const rep = resolvedRepId ? profileMap.get(resolvedRepId) : null;
       return {
         id: cf.id,
         companyName: cl?.company_name || "Client",
         contactPerson: cf.contact_person || cl?.contact_person || "—",
-        assignedTo: rep?.full_name || "Team Member",
+        assignedTo: rep?.full_name || "Unassigned",
         title: cf.title || "Client Follow-up",
         followUpType: cf.follow_up_type || "Call",
         dueDate: cf.due_date || "",
@@ -1831,7 +1847,8 @@ export async function fetchComprehensiveReportsAction(
       }),
       ...visibleClientFollowups.map((cf: any) => {
         const cl = clientMap.get(cf.client_id);
-        const rep = cf.assigned_to ? profileMap.get(cf.assigned_to) : null;
+        const resolvedRepId = getClientFollowupRepId(cf);
+        const rep = resolvedRepId ? profileMap.get(resolvedRepId) : null;
         const dueDate = cf.due_date || "";
         const st = resolveActivityStatus(cf.status || "Pending", dueDate, false);
         return {
@@ -1839,7 +1856,7 @@ export async function fetchComprehensiveReportsAction(
           source: "Client" as const,
           companyName: cl?.company_name || "Client",
           contactPerson: cf.contact_person || cl?.contact_person || "—",
-          assignedTo: rep?.full_name || "Team Member",
+          assignedTo: rep?.full_name || "Unassigned",
           purpose: cf.title || "Client Follow-up",
           notes: cf.notes || cf.title || "—",
           nextAction: st === "Completed" ? "Closed" : dueDate ? `Follow up on ${dueDate}` : "Follow up",
