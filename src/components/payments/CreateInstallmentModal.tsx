@@ -102,13 +102,20 @@ export function CreateInstallmentModal({
   }, [selectedService]);
 
   const serviceInstallments = useMemo(() => {
-    if (!selectedServiceId) return [];
-    return (existingInstallments || []).filter(
-      (i: any) =>
-        (i.clientServiceId === selectedServiceId || i.client_service_id === selectedServiceId) &&
-        i.status !== "Cancelled"
-    );
-  }, [existingInstallments, selectedServiceId]);
+    if (!selectedServiceId && !linkedInvoice?.id) return [];
+    return (existingInstallments || []).filter((i: any) => {
+      if (i.status === "Cancelled") return false;
+      const matchesService =
+        Boolean(selectedServiceId) &&
+        (i.clientServiceId === selectedServiceId || i.client_service_id === selectedServiceId);
+      const matchesInvoice =
+        Boolean(linkedInvoice?.id) &&
+        (i.invoiceId === linkedInvoice?.id ||
+          i.linkedInvoiceId === linkedInvoice?.id ||
+          i.invoice_id === linkedInvoice?.id);
+      return matchesService || matchesInvoice;
+    });
+  }, [existingInstallments, selectedServiceId, linkedInvoice]);
 
   const serviceInvoicedValue = selectedService?.invoicedAmount || 0;
   const alreadyScheduled = serviceInstallments.reduce(
@@ -116,10 +123,18 @@ export function CreateInstallmentModal({
     0
   );
   const serviceVerifiedReceived = selectedService?.collectedAmount || 0;
-  const availableToSchedule = Math.max(
+  const serviceOutstanding = Math.max(
+    0,
+    Math.round((serviceInvoicedValue - serviceVerifiedReceived) * 100) / 100
+  );
+  const isServiceFullyPaid = serviceInvoicedValue > 0 && serviceOutstanding <= 0.009;
+  const unscheduledInvoiceAmount = Math.max(
     0,
     Math.round((serviceInvoicedValue - alreadyScheduled) * 100) / 100
   );
+  const availableToSchedule = isServiceFullyPaid
+    ? 0
+    : Math.max(0, Math.min(serviceOutstanding, unscheduledInvoiceAmount));
   const nextInstallmentNumber = serviceInstallments.length + 1;
 
   const enteredAmount = parseFloat(amountInput) || 0;
@@ -232,11 +247,21 @@ export function CreateInstallmentModal({
                       ? "No active services found"
                       : "Select Service..."}
               </option>
-              {services.map((s) => (
-                <option key={s.id} value={s.id}>
-                  {s.serviceName} ({s.serviceCategory}) — {s.serviceStatus}
-                </option>
-              ))}
+              {services.map((s) => {
+                const invAmt = Number(s.invoicedAmount) || 0;
+                const colAmt = Number(s.collectedAmount) || 0;
+                const finStatus =
+                  invAmt > 0 && invAmt - colAmt <= 0.009
+                    ? "Paid"
+                    : colAmt > 0
+                      ? "Partially Paid"
+                      : "Unpaid";
+                return (
+                  <option key={s.id} value={s.id}>
+                    {s.serviceName} ({s.serviceCategory}) — {finStatus}
+                  </option>
+                );
+              })}
             </select>
           </div>
 
@@ -280,6 +305,12 @@ export function CreateInstallmentModal({
                       <strong className="font-mono text-[#0481A2]">{formatINR(availableToSchedule)}</strong>
                     </div>
                   </div>
+                  {isServiceFullyPaid && (
+                    <div className="flex items-start gap-2 text-[11px] text-emerald-800 bg-emerald-50 border border-emerald-200 rounded-lg p-2.5 mt-2">
+                      <AlertCircle size={14} className="shrink-0 mt-0.5 text-emerald-600" />
+                      <span>This service is already fully paid. No additional installments can be created.</span>
+                    </div>
+                  )}
                 </>
               ) : (
                 <div className="flex items-start gap-2 text-[11px] text-amber-700 bg-amber-50 border border-amber-200 rounded-lg p-2.5">
@@ -342,10 +373,11 @@ export function CreateInstallmentModal({
                   step="any"
                   min="1"
                   required
-                  value={amountInput}
+                  disabled={isServiceFullyPaid}
+                  value={isServiceFullyPaid ? "" : amountInput}
                   onChange={(e) => setAmountInput(e.target.value)}
                   placeholder="0"
-                  className="w-full pl-8 pr-3 py-2 border border-slate-200 rounded-lg font-mono focus:outline-none focus:border-[#0481A2]"
+                  className="w-full pl-8 pr-3 py-2 border border-slate-200 rounded-lg font-mono focus:outline-none focus:border-[#0481A2] disabled:bg-slate-100 disabled:text-slate-400 disabled:cursor-not-allowed"
                 />
               </div>
               {isAmountExceeding && (
