@@ -80,7 +80,7 @@ export function AppSidebar({
     { label: "Reports", href: "/reports", icon: BarChart3 },
   ];
 
-  // Access to Reports is strictly limited to Admin and Yogeetha
+  // Access to Reports is strictly limited to CEO only
   const canAccessReports = useMemo(() => {
     return isReportsAllowedUser({
       id: userId,

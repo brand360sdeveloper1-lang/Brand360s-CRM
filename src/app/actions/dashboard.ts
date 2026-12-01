@@ -1,9 +1,25 @@
 "use server";
 
 import { createClient } from "@/lib/supabase/server";
+import { createClient as createSupabaseClient } from "@supabase/supabase-js";
 import { isSupabaseConfigured } from "@/lib/supabase/config";
 
-export type DashboardPeriod = "This Month" | "Last Month" | "Last 3 Months" | "This Year";
+function getServiceRoleClient() {
+  const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
+  const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
+
+  if (supabaseUrl && serviceKey && !serviceKey.includes("placeholder")) {
+    return createSupabaseClient(supabaseUrl, serviceKey, {
+      auth: {
+        autoRefreshToken: false,
+        persistSession: false,
+      },
+    });
+  }
+  return null;
+}
+
+export type DashboardPeriod = "This Month" | "Last Month" | "Last 3 Months" | "Last 6 Months" | "This Year";
 
 export interface TargetDeadlineItem {
   id: string;
@@ -228,6 +244,13 @@ function getISTDateRange(period: DashboardPeriod) {
       prevEndDate = new Date(currentYear, currentMonth - 2, 0);
       break;
     }
+    case "Last 6 Months": {
+      startDate = new Date(currentYear, currentMonth - 5, 1);
+      endDate = new Date(currentYear, currentMonth, currentDate);
+      prevStartDate = new Date(currentYear, currentMonth - 11, 1);
+      prevEndDate = new Date(currentYear, currentMonth - 5, 0);
+      break;
+    }
     case "This Year": {
       startDate = new Date(currentYear, 0, 1);
       endDate = new Date(currentYear, currentMonth, currentDate);
@@ -278,13 +301,13 @@ export async function fetchDashboardDataAction(
       currentUserId: "",
       currentUserName: "CEO",
       clientFollowupStats: {
-        total: 5,
-        today: 1,
-        thisMonth: 1,
-        future: 4,
+        total: 0,
+        today: 0,
+        thisMonth: 0,
+        future: 0,
         overdue: 0,
-        targetDateDues: 2,
-        paymentDueCount: 3,
+        targetDateDues: 0,
+        paymentDueCount: 0,
         targetDeadlinesList: [],
         paymentDueClientsList: [],
         todayList: [],
@@ -293,24 +316,24 @@ export async function fetchDashboardDataAction(
         upcomingList: [],
       },
       pipelineFollowupStats: {
-        total: 1766,
-        newLeads: 1764,
-        activeFollowups: 2,
+        total: 0,
+        newLeads: 0,
+        activeFollowups: 0,
         today: 0,
         thisMonth: 0,
-        future: 2,
+        future: 0,
         overdue: 0,
-        inFollowup: 2,
+        inFollowup: 0,
         likelyToConvert: 0,
         upcomingList: [],
       },
       followupStats: {
-        total: 1766,
+        total: 0,
         today: 0,
         thisMonth: 0,
-        future: 2,
+        future: 0,
         overdue: 0,
-        inFollowup: 2,
+        inFollowup: 0,
         likelyToConvert: 0,
         upcomingList: [],
       },
@@ -387,9 +410,10 @@ export async function fetchDashboardDataAction(
   const currentUserId = user.id;
   const currentUserName = userProfile?.full_name || (isAdmin ? "CEO" : "Team Member");
   const currentUserRole: "admin" | "employee" = isAdmin ? "admin" : "employee";
+  const db = (isAdmin ? getServiceRoleClient() : null) || supabase;
 
   // 2. Fetch profiles map for member name lookups
-  const { data: rawProfiles } = await supabase
+  const { data: rawProfiles } = await db
     .from("profiles")
     .select("id, full_name, role, email");
   const profileMap = new Map((rawProfiles || []).map((p: any) => [p.id, p]));
@@ -401,7 +425,7 @@ export async function fetchDashboardDataAction(
     let from = 0;
     const chunkSize = 1000;
     while (true) {
-      let q = supabase
+      let q = db
         .from("follow_ups")
         .select(
           "id, company_name, contact_person, service_interested, title, follow_up_type, priority, due_date, due_time, last_follow_up, notes, status, assigned_to, assigned_name, converted_client_id, created_at"
@@ -430,7 +454,7 @@ export async function fetchDashboardDataAction(
   const followupsPromise = fetchAllFollowups();
 
   // B. Services:
-  const servicesPromise = supabase
+  const servicesPromise = db
     .from("client_services")
     .select(
       "id, client_id, service_name, service_category, service_status, current_stage_name, service_fee, govt_fee, total_amount, start_date, expected_completion_date, actual_completion_date, assigned_employee_id, created_at, updated_at"
@@ -438,35 +462,40 @@ export async function fetchDashboardDataAction(
     .order("expected_completion_date", { ascending: true });
 
   // C. Clients:
-  const clientsPromise = supabase
+  const clientsPromise = db
     .from("clients")
     .select(
-      "id, company_name, client_code, client_status, services_purchased, contract_value, balance_receivable, assigned_salesperson, created_at"
+      "id, company_name, client_code, client_status, is_lead, notes, services_purchased, contract_value, balance_receivable, assigned_salesperson, created_at"
     )
     .neq("client_status", "Archived")
     .order("created_at", { ascending: false });
 
   // D. Invoices:
-  const invoicesPromise = supabase
+  const invoicesPromise = db
     .from("invoices")
     .select("id, client_id, invoice_number, issue_date, due_date, total_amount, amount_paid, balance_due, status")
     .not("status", "in", '("Draft","Cancelled","Void")')
     .order("due_date", { ascending: true });
 
   // E. Payments:
-  const paymentsPromise = supabase
+  const paymentsPromise = db
     .from("payments")
     .select("id, client_id, amount, payment_date, status, created_at")
-    .in("status", ["Verified", "Completed", "Received"])
+    .in("status", ["Verified", "Completed", "Received", "Approved"])
     .order("payment_date", { ascending: false });
 
+  // E2. Payment Allocations (Single source of truth for invoice balance due matching Clients & Payments):
+  const allocationsPromise = db
+    .from("invoice_payment_allocations")
+    .select("invoice_id, payment_id, allocated_amount");
+
   // F. Renewals:
-  const renewalsPromise = supabase
+  const renewalsPromise = db
     .from("renewals")
-    .select("id, status, renewal_date, client_id");
+    .select("id, client_id, renewal_date, renewal_end_date, renewal_status, payment_status");
 
   // G. Client Follow-ups (Dedicated table for registered clients):
-  const clientFollowupsPromise = supabase
+  const clientFollowupsPromise = db
     .from("client_follow_ups")
     .select(
       "id, client_id, assigned_to, title, follow_up_type, priority, due_date, due_time, status, notes, contact_person, contact_method, created_at"
@@ -479,6 +508,7 @@ export async function fetchDashboardDataAction(
     clientsRes,
     invoicesRes,
     paymentsRes,
+    allocationsRes,
     renewalsRes,
     clientFollowupsRes,
   ] = await Promise.all([
@@ -487,6 +517,7 @@ export async function fetchDashboardDataAction(
     clientsPromise,
     invoicesPromise,
     paymentsPromise,
+    allocationsPromise,
     renewalsPromise,
     clientFollowupsPromise,
   ]);
@@ -496,14 +527,65 @@ export async function fetchDashboardDataAction(
   if (clientsRes.error) console.error("Error fetching clients:", clientsRes.error);
   if (invoicesRes.error) console.error("Error fetching invoices:", invoicesRes.error);
   if (paymentsRes.error) console.error("Error fetching payments:", paymentsRes.error);
+  if (allocationsRes.error) console.error("Error fetching invoice allocations:", allocationsRes.error);
+  if (renewalsRes.error) console.error("Error fetching renewals:", renewalsRes.error);
+  if (clientFollowupsRes?.error) console.error("Error fetching client followups:", clientFollowupsRes.error);
 
   const rawFollowups = followupsRes.data || [];
   const rawAllServices = servicesRes.data || [];
-  const rawAllClients = clientsRes.data || [];
+  const rawAllClients = (clientsRes.data || []).filter(
+    (c: any) =>
+      !c.is_lead &&
+      c.client_status !== "Lead" &&
+      !(c.notes && typeof c.notes === "string" && c.notes.startsWith("[LEAD:"))
+  );
   const rawAllInvoices = invoicesRes.data || [];
   const rawAllPayments = paymentsRes.data || [];
+  const rawAllAllocations = allocationsRes.data || [];
   const rawAllRenewals = renewalsRes.data || [];
   const rawClientFollowups = clientFollowupsRes?.data || [];
+
+  const validPaymentIds = new Set(rawAllPayments.map((p: any) => p.id));
+  const allocationsByInvoice: Record<string, number> = {};
+  rawAllAllocations.forEach((a: any) => {
+    if (a.invoice_id && (!a.payment_id || validPaymentIds.has(a.payment_id))) {
+      const amt = Number(a.allocated_amount) || 0;
+      allocationsByInvoice[a.invoice_id] = (allocationsByInvoice[a.invoice_id] || 0) + amt;
+    }
+  });
+
+  const computeLiveInvoiceBalance = (inv: any) => {
+    const invTotal = Number(inv.total_amount) || 0;
+    const alloc = allocationsByInvoice[inv.id] || 0;
+    return Math.max(0, invTotal - Math.min(invTotal, alloc));
+  };
+
+  // Identify CEO and map each client cleanly to primary salesperson
+  const isCeoProfile = (p: any) => {
+    const email = (p?.email || "").toLowerCase();
+    const name = (p?.full_name || "").toLowerCase();
+    const role = (p?.role || "").toLowerCase();
+    return (
+      name === "ceo" ||
+      name.includes("ceo") ||
+      email === "brand360s.developer2@gmail.com" ||
+      role === "admin" ||
+      role === "administrator"
+    );
+  };
+  const ceoIds = new Set((rawProfiles || []).filter(isCeoProfile).map((p: any) => p.id));
+  const svcRepByClient = new Map<string, string>();
+  rawAllServices.forEach((s: any) => {
+    if (s.client_id && s.assigned_employee_id && !ceoIds.has(s.assigned_employee_id)) {
+      if (!svcRepByClient.has(s.client_id)) svcRepByClient.set(s.client_id, s.assigned_employee_id);
+    }
+  });
+  const getPrimarySalespersonId = (c: any): string | null => {
+    if (c.assigned_salesperson && !ceoIds.has(c.assigned_salesperson)) {
+      return c.assigned_salesperson;
+    }
+    return svcRepByClient.get(c.id) || null;
+  };
 
   // -------------------------------------------------------------
   // ROLE-BASED FILTERING FOR CLIENTS & SERVICES
@@ -711,29 +793,14 @@ export async function fetchDashboardDataAction(
     0
   );
 
-  const totalOutstanding = visibleInvoices.reduce((sum: number, inv: any) => {
-    const bal =
-      inv.balance_due !== undefined && inv.balance_due !== null
-        ? Number(inv.balance_due)
-        : Math.max(0, (Number(inv.total_amount) || 0) - (Number(inv.amount_paid) || 0));
-    return sum + bal;
-  }, 0);
+  const totalOutstanding = visibleInvoices.reduce(
+    (sum: number, inv: any) => sum + computeLiveInvoiceBalance(inv),
+    0
+  );
 
   const paymentDue = visibleInvoices
-    .filter((inv: any) => {
-      const bal =
-        inv.balance_due !== undefined && inv.balance_due !== null
-          ? Number(inv.balance_due)
-          : Math.max(0, (Number(inv.total_amount) || 0) - (Number(inv.amount_paid) || 0));
-      return bal > 0.009;
-    })
-    .reduce((sum: number, inv: any) => {
-      const bal =
-        inv.balance_due !== undefined && inv.balance_due !== null
-          ? Number(inv.balance_due)
-          : Math.max(0, (Number(inv.total_amount) || 0) - (Number(inv.amount_paid) || 0));
-      return sum + bal;
-    }, 0);
+    .filter((inv: any) => computeLiveInvoiceBalance(inv) > 0.009)
+    .reduce((sum: number, inv: any) => sum + computeLiveInvoiceBalance(inv), 0);
 
   const totalInvoicedAll = visibleInvoices.reduce(
     (sum: number, inv: any) => sum + (Number(inv.total_amount) || 0),
@@ -787,13 +854,17 @@ export async function fetchDashboardDataAction(
   const activeServicesCount = activeServicesList.length;
 
   const pendingServicesCount = visibleServices.filter(
-    (s: any) => s.service_status === "Documents Pending" || s.service_status === "Pending"
+    (s: any) =>
+      s.service_status === "Documents Pending" ||
+      s.service_status === "Pending" ||
+      s.service_status === "New"
   ).length;
 
   const monthlyCompletedCount = visibleServices.filter((s: any) => {
     if (s.service_status !== "Completed") return false;
     const dateToCheck = s.actual_completion_date || s.updated_at?.split("T")[0];
-    return dateToCheck && dateToCheck.startsWith(currentMonthStr);
+    if (!dateToCheck) return false;
+    return dateToCheck >= dateRangeInfo.start && dateToCheck <= dateRangeInfo.end;
   }).length;
 
   // Service Target Deadlines List
@@ -874,6 +945,14 @@ export async function fetchDashboardDataAction(
   const clientFinancials: ClientFinancialItem[] = visibleClients.map((c: any) => {
     const clientInvoices = visibleInvoices.filter((inv: any) => inv.client_id === c.id);
     const clientPayments = visiblePayments.filter((pmt: any) => pmt.client_id === c.id);
+    const clientServices = visibleServices.filter(
+      (s: any) => s.client_id === c.id && s.service_status !== "Cancelled"
+    );
+
+    const clientContractVal =
+      clientServices.length > 0
+        ? clientServices.reduce((sum: number, s: any) => sum + (Number(s.total_amount) || 0), 0)
+        : Number(c.contract_value) || 0;
 
     const clientInvoiced = clientInvoices.reduce(
       (sum: number, inv: any) => sum + (Number(inv.total_amount) || 0),
@@ -885,13 +964,10 @@ export async function fetchDashboardDataAction(
       0
     );
 
-    const clientBalance = clientInvoices.reduce((sum: number, inv: any) => {
-      const bal =
-        inv.balance_due !== undefined && inv.balance_due !== null
-          ? Number(inv.balance_due)
-          : Math.max(0, (Number(inv.total_amount) || 0) - (Number(inv.amount_paid) || 0));
-      return sum + bal;
-    }, 0);
+    const clientBalance = clientInvoices.reduce(
+      (sum: number, inv: any) => sum + computeLiveInvoiceBalance(inv),
+      0
+    );
 
     let paymentStatus: "Paid" | "Partially Paid" | "Unpaid" | "New Client" = "New Client";
     if (clientInvoiced > 0) {
@@ -904,15 +980,19 @@ export async function fetchDashboardDataAction(
       }
     }
 
-    const salesperson = c.assigned_salesperson ? profileMap.get(c.assigned_salesperson) : null;
-    const assignedSalespersonName = salesperson?.full_name || "Admin User";
+    const repId = getPrimarySalespersonId(c);
+    const salesperson = repId ? profileMap.get(repId) : null;
+    const assignedSalespersonName = salesperson?.full_name || "Unassigned";
 
     return {
       clientId: c.id,
       companyName: c.company_name,
       assignedSalespersonName,
-      servicesPurchased: c.services_purchased || "Company Services",
-      totalContractValue: Number(c.contract_value) || clientInvoiced,
+      servicesPurchased:
+        clientServices.length > 0
+          ? clientServices.map((s: any) => s.service_name).join(", ")
+          : c.services_purchased || "Company Services",
+      totalContractValue: clientContractVal || clientInvoiced,
       totalInvoiced: clientInvoiced,
       totalReceived: clientReceived,
       balanceDue: clientBalance,
@@ -954,8 +1034,9 @@ export async function fetchDashboardDataAction(
       { key: "w4", label: `22 - 28 ${mName}`, start: `${y}-${String(m + 1).padStart(2, "0")}-22`, end: `${y}-${String(m + 1).padStart(2, "0")}-28` },
       { key: "w5", label: `29 - ${daysInMonth} ${mName}`, start: `${y}-${String(m + 1).padStart(2, "0")}-29`, end: `${y}-${String(m + 1).padStart(2, "0")}-${String(daysInMonth).padStart(2, "0")}` },
     ];
-  } else if (period === "Last 3 Months") {
-    for (let i = 2; i >= 0; i--) {
+  } else if (period === "Last 3 Months" || period === "Last 6 Months") {
+    const numMonths = period === "Last 6 Months" ? 6 : 3;
+    for (let i = numMonths - 1; i >= 0; i--) {
       const d = new Date(dateRangeInfo.currentYear, dateRangeInfo.currentMonth - i, 1);
       const y = d.getFullYear();
       const m = d.getMonth();
@@ -1010,12 +1091,13 @@ export async function fetchDashboardDataAction(
     else if (c.client_status === "Pending Onboarding") statusDisplay = "Documents Pending";
     else statusDisplay = c.client_status || "Processing";
 
-    const salesperson = c.assigned_salesperson ? profileMap.get(c.assigned_salesperson) : null;
+    const repId = getPrimarySalespersonId(c);
+    const salesperson = repId ? profileMap.get(repId) : null;
 
     return {
       id: c.id,
       company_name: c.company_name,
-      services_purchased: c.services_purchased || "Company Registration",
+      services_purchased: c.services_purchased || "Company Services",
       assigned_profile: salesperson ? { full_name: salesperson.full_name } : null,
       payment_status: statusDisplay,
       created_at: c.created_at,
@@ -1026,19 +1108,38 @@ export async function fetchDashboardDataAction(
   // 7. TASKS & ALERTS
   // -------------------------------------------------------------
   const overdueInvoicesCount = visibleInvoices.filter((inv: any) => {
-    const bal =
-      inv.balance_due !== undefined && inv.balance_due !== null
-        ? Number(inv.balance_due)
-        : Math.max(0, (Number(inv.total_amount) || 0) - (Number(inv.amount_paid) || 0));
-    return inv.due_date < todayStr && bal > 0.009;
+    const bal = computeLiveInvoiceBalance(inv);
+    return inv.due_date && inv.due_date < todayStr && bal > 0.009;
   }).length;
 
   const renewalsDueCount = rawAllRenewals.filter((r: any) => {
     if (!visibleClientIds.has(r.client_id)) return false;
-    return r.status === "Due Soon" || r.status === "Overdue";
+    if (r.renewal_status === "Renewed" || r.renewal_status === "Cancelled") return false;
+    return r.renewal_status === "Pending" || Boolean(r.renewal_date || r.renewal_end_date);
   }).length;
 
-  // 8. RECENT ACTIVITY TIMELINE (Real CRM updates)
+  // 8. RECENT ACTIVITY TIMELINE (Real CRM updates in IST)
+  const formatActivityTimeIST = (rawTs: string) => {
+    const d = new Date(rawTs);
+    if (isNaN(d.getTime())) return rawTs;
+    const dIst = new Date(d.getTime() + 5.5 * 60 * 60 * 1000).toISOString().split("T")[0];
+    if (dIst === todayStr) {
+      return (
+        "Today, " +
+        d.toLocaleTimeString("en-IN", {
+          timeZone: "Asia/Kolkata",
+          hour: "2-digit",
+          minute: "2-digit",
+          hour12: true,
+        })
+      );
+    }
+    return d.toLocaleDateString("en-IN", {
+      timeZone: "Asia/Kolkata",
+      day: "numeric",
+      month: "short",
+    });
+  };
   const recentActivities: {
     id: string;
     timestamp: string;
@@ -1052,15 +1153,11 @@ export async function fetchDashboardDataAction(
   visiblePayments.slice(0, 3).forEach((p: any) => {
     const client = rawAllClients.find((c: any) => c.id === p.client_id);
     const cName = client?.company_name || "Client";
-    const pDate = new Date(p.payment_date || p.created_at);
-    const isToday = pDate.toISOString().split("T")[0] === todayStr;
-    const timeFormatted = isToday
-      ? "Today, " + pDate.toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit", hour12: true })
-      : pDate.toLocaleDateString("en-IN", { day: "numeric", month: "short" });
+    const timeFormatted = formatActivityTimeIST(p.created_at || p.payment_date);
 
     recentActivities.push({
       id: `act-p-${p.id}`,
-      timestamp: p.payment_date || p.created_at,
+      timestamp: p.created_at || p.payment_date,
       timeDisplay: timeFormatted,
       description: `Payment received – ₹${(Number(p.amount) || 0).toLocaleString("en-IN")} from ${cName}`,
       badgeText: "Verified",
@@ -1072,11 +1169,7 @@ export async function fetchDashboardDataAction(
   visibleClientFollowups.slice(0, 2).forEach((f: any) => {
     const client = rawAllClients.find((c: any) => c.id === f.client_id);
     const cName = client?.company_name || f.company_name || "Client";
-    const fDate = new Date(f.created_at || f.due_date);
-    const isToday = fDate.toISOString().split("T")[0] === todayStr;
-    const timeFormatted = isToday
-      ? "Today, " + fDate.toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit", hour12: true })
-      : fDate.toLocaleDateString("en-IN", { day: "numeric", month: "short" });
+    const timeFormatted = formatActivityTimeIST(f.created_at || f.due_date);
 
     recentActivities.push({
       id: `act-f-${f.id}`,
@@ -1090,17 +1183,13 @@ export async function fetchDashboardDataAction(
   });
 
   visibleClients.slice(0, 1).forEach((c: any) => {
-    const cDate = new Date(c.created_at);
-    const isToday = cDate.toISOString().split("T")[0] === todayStr;
-    const timeFormatted = isToday
-      ? "Today, " + cDate.toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit", hour12: true })
-      : cDate.toLocaleDateString("en-IN", { day: "numeric", month: "short" });
+    const timeFormatted = formatActivityTimeIST(c.created_at);
 
     recentActivities.push({
       id: `act-c-${c.id}`,
       timestamp: c.created_at,
       timeDisplay: timeFormatted,
-      description: `New client enquiry received – ${c.company_name}`,
+      description: `New client onboarded – ${c.company_name}`,
       badgeText: "New",
       badgeColor: "bg-cyan-50 text-cyan-700 border border-cyan-200",
       iconType: "client",
@@ -1221,9 +1310,11 @@ export async function fetchDashboardDataAction(
     serviceStatuses,
     totalTrackedServices,
     salesPipeline: {
-      newProspects: Math.max(14, rawFollowups.filter((f: any) => f.status === "Pending").length),
+      newProspects: rawFollowups.filter((f: any) => f.status === "Pending").length,
       inFollowup: inFollowupCount,
-      proposalSent: Math.max(8, rawFollowups.filter((f: any) => f.follow_up_type === "Meeting" || f.follow_up_type === "Email").length),
+      proposalSent: rawFollowups.filter(
+        (f: any) => f.follow_up_type === "Meeting" || f.follow_up_type === "Email"
+      ).length,
       likelyToConvert: likelyToConvertCount,
       totalProspects: pipelineTotalCount,
     },
@@ -1231,7 +1322,7 @@ export async function fetchDashboardDataAction(
     recentActivities: recentActivities.slice(0, 8),
     alerts: {
       overdueInvoices: overdueInvoicesCount,
-      prospectFollowupsToday: pipelineToday,
+      prospectFollowupsToday: clientToday + pipelineToday,
       renewalsDue: renewalsDueCount,
       servicesPendingDocuments: pendingServicesCount,
     },

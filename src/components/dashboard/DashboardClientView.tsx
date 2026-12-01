@@ -5,7 +5,6 @@ import { DashboardHeader } from "@/components/dashboard/DashboardHeader";
 import { DashboardKpiRow } from "@/components/dashboard/DashboardKpiRow";
 import { FollowupSummaryRow } from "@/components/dashboard/FollowupSummaryRow";
 import { SalesServiceAnalyticsCard } from "@/components/dashboard/SalesServiceAnalyticsCard";
-import { ServiceStatusChart } from "@/components/dashboard/ServiceStatusChart";
 import { RecentActivityCard } from "@/components/dashboard/RecentActivityCard";
 import { TasksAlerts } from "@/components/dashboard/TasksAlerts";
 import { DashboardData, DashboardPeriod, fetchDashboardDataAction } from "@/app/actions/dashboard";
@@ -79,23 +78,15 @@ export function DashboardClientView({
         userRole={userRole}
       />
 
-      {/* 4. Row 1: Sales & Service Analytics (col-span-8) + Service Status (col-span-4) */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-stretch">
-        <div className="lg:col-span-8 flex flex-col">
-          <SalesServiceAnalyticsCard
-            serviceStatuses={data.serviceStatuses}
-            totalServices={data.services?.totalTracked ?? data.totalTrackedServices ?? 10}
-            revenueData={data.monthlyRevenue}
-            selectedPeriod={selectedPeriod}
-            onPeriodChange={(p) => handlePeriodChange(p as DashboardPeriod)}
-          />
-        </div>
-        <div className="lg:col-span-4 flex flex-col">
-          <ServiceStatusChart
-            data={data.serviceStatuses}
-            totalTrackedServices={data.services?.totalTracked ?? data.totalTrackedServices ?? 10}
-          />
-        </div>
+      {/* 4. Row 1: Sales & Service Analytics (Full Width — Service Status card removed) */}
+      <div>
+        <SalesServiceAnalyticsCard
+          serviceStatuses={data.serviceStatuses}
+          totalServices={data.services?.totalTracked ?? data.totalTrackedServices ?? 0}
+          revenueData={data.monthlyRevenue}
+          selectedPeriod={selectedPeriod}
+          onPeriodChange={(p) => handlePeriodChange(p as DashboardPeriod)}
+        />
       </div>
 
       {/* 5. Row 2: Recent Activity (col-span-7) + Upcoming Tasks & Alerts (col-span-5) */}
@@ -106,7 +97,7 @@ export function DashboardClientView({
         <div className="lg:col-span-5 flex flex-col">
           <TasksAlerts
             overdueCount={data.alerts.overdueInvoices}
-            followupsTodayCount={data.clientFollowupStats?.today ?? data.followupStats?.today ?? data.alerts.prospectFollowupsToday}
+            followupsTodayCount={(data.clientFollowupStats?.today ?? 0) + (data.pipelineFollowupStats?.today ?? 0)}
             renewalsDueCount={data.alerts.renewalsDue}
             servicesPendingDocsCount={data.services?.pendingCount ?? data.alerts.servicesPendingDocuments}
           />

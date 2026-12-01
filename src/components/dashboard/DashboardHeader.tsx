@@ -46,6 +46,7 @@ export function DashboardHeader({
               <option value="This Month">This Month</option>
               <option value="Last Month">Last Month</option>
               <option value="Last 3 Months">Last 3 Months</option>
+              <option value="Last 6 Months">Last 6 Months</option>
               <option value="This Year">This Year</option>
             </select>
           </div>
