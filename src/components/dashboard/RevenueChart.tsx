@@ -1,5 +1,6 @@
 "use client";
 
+import { useState, useEffect } from "react";
 import { 
   BarChart, 
   Bar, 
@@ -9,43 +10,76 @@ import {
   Tooltip, 
   ResponsiveContainer 
 } from "recharts";
-import { Maximize2 } from "lucide-react";
+import { Maximize2, ChevronDown } from "lucide-react";
 import { formatINR } from "@/lib/utils";
 
+interface RevenueInterval {
+  interval: string;
+  invoiced: number;
+  received: number;
+}
+
 interface RevenueChartProps {
-  data?: { interval: string; invoiced: number; received: number }[];
+  data?: RevenueInterval[];
+  thisMonthData?: RevenueInterval[];
+  lastMonthData?: RevenueInterval[];
   periodLabel?: string;
   totalInvoiced?: number;
   totalReceived?: number;
+  onPeriodChange?: (period: "This Month" | "Last Month") => void;
 }
 
 export function RevenueChart({ 
   data = [], 
+  thisMonthData,
+  lastMonthData,
   periodLabel = "This Month",
   totalInvoiced = 0,
   totalReceived = 0,
+  onPeriodChange,
 }: RevenueChartProps) {
-  // Real interval data or fallback if empty
-  const chartData = data.length > 0 ? data : [
-    { interval: "1 - 7 Nov", invoiced: 0, received: 0 },
-    { interval: "8 - 14 Nov", invoiced: 0, received: 0 },
-    { interval: "15 - 21 Nov", invoiced: 82240, received: 50440 },
-    { interval: "22 - 28 Nov", invoiced: 173400, received: 102660 },
-    { interval: "29 - 30 Nov", invoiced: 56165, received: 0 },
-  ];
+  const [selectedMonth, setSelectedMonth] = useState<"This Month" | "Last Month">(
+    periodLabel === "Last Month" ? "Last Month" : "This Month"
+  );
 
-  const calcTotalInvoiced = totalInvoiced > 0 
-    ? totalInvoiced 
-    : chartData.reduce((sum, d) => sum + d.invoiced, 0);
+  useEffect(() => {
+    if (periodLabel === "Last Month" || periodLabel === "This Month") {
+      setSelectedMonth(periodLabel);
+    }
+  }, [periodLabel]);
 
-  const calcTotalReceived = totalReceived > 0 
-    ? totalReceived 
-    : chartData.reduce((sum, d) => sum + d.received, 0);
+  // Determine active dataset
+  let activeData: RevenueInterval[] = data;
+  if (selectedMonth === "This Month" && thisMonthData && thisMonthData.length > 0) {
+    activeData = thisMonthData;
+  } else if (selectedMonth === "Last Month" && lastMonthData && lastMonthData.length > 0) {
+    activeData = lastMonthData;
+  } else if (activeData.length === 0) {
+    activeData = [
+      { interval: "1 - 7 Nov", invoiced: 0, received: 0 },
+      { interval: "8 - 14 Nov", invoiced: 0, received: 0 },
+      { interval: "15 - 21 Nov", invoiced: 82240, received: 50440 },
+      { interval: "22 - 28 Nov", invoiced: 173400, received: 102660 },
+      { interval: "29 - 30 Nov", invoiced: 56165, received: 5720 },
+    ];
+  }
+
+  const calcTotalInvoiced = activeData.reduce((sum, d) => sum + d.invoiced, 0);
+  const calcTotalReceived = activeData.reduce((sum, d) => sum + d.received, 0);
+
+  const handleDropdownChange = (newVal: "This Month" | "Last Month") => {
+    setSelectedMonth(newVal);
+    if (onPeriodChange) {
+      onPeriodChange(newVal);
+    }
+  };
 
   const formatYAxis = (value: number) => {
     if (value === 0) return "₹0";
-    if (value >= 100000) return `₹${Math.round(value / 100000)}L`;
-    return `₹${Math.round(value / 1000)}k`;
+    if (value >= 10000000) return `₹${(value / 10000000).toFixed(1).replace(/\.0$/, "")}Cr`;
+    if (value >= 100000) return `₹${(value / 100000).toFixed(1).replace(/\.0$/, "")}L`;
+    if (value >= 1000) return `₹${(value / 1000).toFixed(1).replace(/\.0$/, "")}k`;
+    return `₹${value}`;
   };
 
   return (
@@ -58,12 +92,23 @@ export function RevenueChart({
         </div>
 
         <div className="flex items-center gap-2">
-          <span className="text-xs font-semibold text-[#0481A2] bg-[#E0F2F7] border border-[#CBE5ED] px-2.5 py-1 rounded-lg">
-            {periodLabel}
-          </span>
+          {/* Dropdown for This Month / Last Month */}
+          <div className="relative">
+            <select
+              value={selectedMonth}
+              onChange={(e) => handleDropdownChange(e.target.value as "This Month" | "Last Month")}
+              aria-label="Select Revenue Period"
+              className="appearance-none text-xs font-semibold text-[#0481A2] bg-[#E0F2F7] hover:bg-[#D0ECF4] border border-[#CBE5ED] pl-3 pr-7 py-1 rounded-lg cursor-pointer focus:outline-none focus:ring-1 focus:ring-[#0481A2] transition-colors"
+            >
+              <option value="This Month">This Month</option>
+              <option value="Last Month">Last Month</option>
+            </select>
+            <ChevronDown size={13} className="absolute right-2 top-1/2 -translate-y-1/2 text-[#0481A2] pointer-events-none" />
+          </div>
+
           <button 
             type="button"
-            className="p-1 rounded-md text-slate-400 hover:text-slate-600 hover:bg-slate-50 transition-colors"
+            className="p-1 rounded-md text-slate-400 hover:text-slate-600 hover:bg-slate-50 transition-colors cursor-pointer"
             title="Expand"
           >
             <Maximize2 size={13} />
@@ -74,7 +119,7 @@ export function RevenueChart({
       {/* Chart Area */}
       <div className="h-[210px] w-full relative">
         <ResponsiveContainer width="100%" height="100%">
-          <BarChart data={chartData} margin={{ top: 10, right: 10, left: -10, bottom: 0 }}>
+          <BarChart data={activeData} margin={{ top: 10, right: 10, left: -10, bottom: 0 }}>
             <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#F1F5F9" />
             <XAxis 
               dataKey="interval" 

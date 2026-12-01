@@ -3,6 +3,7 @@
 import { createClient } from "@/lib/supabase/server";
 import { createClient as createSupabaseClient } from "@supabase/supabase-js";
 import { revalidatePath } from "next/cache";
+import { sendEmailWithResend, buildReceiptEmailHtml } from "@/lib/email/resend";
 
 // Server-side helper to get authenticated service-role client for reliable financial document access
 function getServiceRoleClient() {
@@ -28,6 +29,7 @@ export interface PaymentReceiptDetails {
   paymentMethod: string;
   transactionRef?: string | null;
   notes?: string | null;
+  allocationSnapshots?: ReceiptAllocationSnapshot[];
   generatedAt: string;
   client: {
     id: string;
@@ -67,6 +69,135 @@ export interface PaymentReceiptDetails {
  * Generate or retrieve a payment receipt for a given payment.
  * Safe & idempotent: will not create duplicate receipts.
  */
+export interface ReceiptAllocationSnapshot {
+  allocationId: string;
+  invoiceId: string;
+  invoiceNumber: string;
+  invoiceTotal: number;
+  previouslyPaid: number;
+  currentPayment: number;
+  totalPaid: number;
+  remainingBalance: number;
+  invoiceStatus: "UNPAID" | "PARTIALLY PAID" | "PAID IN FULL" | "OVERPAID";
+}
+
+const VALID_RECEIPT_PAYMENT_STATUSES = new Set(["verified", "completed", "received", "approved"]);
+
+async function computeReceiptAllocationSnapshots(
+  dbClient: any,
+  paymentId: string
+): Promise<ReceiptAllocationSnapshot[]> {
+  if (!paymentId) return [];
+
+  const { data: targetPayment } = await dbClient
+    .from("payments")
+    .select("id, payment_date, created_at, status")
+    .eq("id", paymentId)
+    .maybeSingle();
+
+  if (!targetPayment) return [];
+
+  const { data: targetAllocations } = await dbClient
+    .from("invoice_payment_allocations")
+    .select(`
+      id,
+      invoice_id,
+      allocated_amount,
+      created_at,
+      invoice:invoices!invoice_id (
+        id,
+        invoice_number,
+        total_amount
+      )
+    `)
+    .eq("payment_id", paymentId)
+    .order("created_at", { ascending: true });
+
+  if (!targetAllocations || targetAllocations.length === 0) return [];
+
+  const snapshots: ReceiptAllocationSnapshot[] = [];
+
+  for (const alloc of targetAllocations) {
+    const inv: any = Array.isArray(alloc.invoice) ? alloc.invoice[0] : alloc.invoice;
+    const invoiceId = inv?.id || alloc.invoice_id;
+    if (!invoiceId) continue;
+
+    const invoiceTotal = Math.round((Number(inv?.total_amount) || 0) * 100) / 100;
+    const currentPayment = Math.round((Number(alloc.allocated_amount) || 0) * 100) / 100;
+
+    const { data: allInvoiceAllocs } = await dbClient
+      .from("invoice_payment_allocations")
+      .select(`
+        id,
+        payment_id,
+        allocated_amount,
+        created_at,
+        payment:payments!payment_id (
+          id,
+          payment_date,
+          created_at,
+          status
+        )
+      `)
+      .eq("invoice_id", invoiceId);
+
+    const validAllocs = (allInvoiceAllocs || [])
+      .map((a: any) => {
+        const p: any = Array.isArray(a.payment) ? a.payment[0] : a.payment;
+        return {
+          id: a.id,
+          paymentId: a.payment_id,
+          allocatedAmount: Math.round((Number(a.allocated_amount) || 0) * 100) / 100,
+          paymentDate: String(p?.payment_date || ""),
+          paymentCreatedAt: String(p?.created_at || a.created_at || ""),
+          status: String(p?.status || "").trim().toLowerCase(),
+        };
+      })
+      .filter((a: any) => VALID_RECEIPT_PAYMENT_STATUSES.has(a.status) || a.paymentId === paymentId)
+      .sort((a: any, b: any) => {
+        if (a.paymentDate !== b.paymentDate) return a.paymentDate.localeCompare(b.paymentDate);
+        if (a.paymentCreatedAt !== b.paymentCreatedAt) {
+          return a.paymentCreatedAt.localeCompare(b.paymentCreatedAt);
+        }
+        return String(a.id).localeCompare(String(b.id));
+      });
+
+    let previouslyPaid = 0;
+    for (const a of validAllocs) {
+      if (a.id === alloc.id) break;
+      previouslyPaid = Math.round((previouslyPaid + a.allocatedAmount) * 100) / 100;
+    }
+
+    const totalPaid = Math.round((previouslyPaid + currentPayment) * 100) / 100;
+    const remainingBalance = Math.max(0, Math.round((invoiceTotal - totalPaid) * 100) / 100);
+
+    let invoiceStatus: ReceiptAllocationSnapshot["invoiceStatus"] = "UNPAID";
+    if (totalPaid <= 0.009) {
+      invoiceStatus = "UNPAID";
+    } else if (totalPaid > invoiceTotal + 0.009) {
+      invoiceStatus = "OVERPAID";
+    } else if (Math.abs(totalPaid - invoiceTotal) <= 0.009) {
+      invoiceStatus = "PAID IN FULL";
+    } else {
+      invoiceStatus = "PARTIALLY PAID";
+    }
+
+    snapshots.push({
+      allocationId: alloc.id,
+      invoiceId,
+      invoiceNumber: inv?.invoice_number || "Invoice",
+      invoiceTotal,
+      previouslyPaid,
+      currentPayment,
+      totalPaid,
+      remainingBalance,
+      invoiceStatus,
+    });
+  }
+
+  return snapshots;
+}
+
 export async function generatePaymentReceiptAction(params: {
   paymentId: string;
   installmentId?: string;
@@ -119,7 +250,7 @@ export async function generatePaymentReceiptAction(params: {
     .eq("id", user.id)
     .single();
 
-  const isAdmin = profile?.role === "admin";
+  const isAdmin = profile?.role?.toLowerCase() === "admin";
   const clientData: any = Array.isArray(payment.client) ? payment.client[0] : payment.client;
   const isAssigned =
     clientData &&
@@ -350,11 +481,19 @@ export async function fetchPaymentReceiptDetailsAction(receiptIdOrPaymentId: str
     return { success: false, error: result.error?.message || "Payment receipt not found." };
   }
 
-  const r = result.data;
+  const r: any = result.data;
   const client: any = Array.isArray(r.client) ? r.client[0] : r.client;
   const payment: any = Array.isArray(r.payment) ? r.payment[0] : r.payment;
   const installment: any = Array.isArray(r.installment) ? r.installment[0] : r.installment;
   const invoice: any = Array.isArray(r.invoice) ? r.invoice[0] : r.invoice;
+
+  const storedSnapshots: ReceiptAllocationSnapshot[] | null =
+    Array.isArray(r.allocation_snapshots) && r.allocation_snapshots.length > 0
+      ? r.allocation_snapshots
+      : null;
+
+  const allocationSnapshots =
+    storedSnapshots ?? (await computeReceiptAllocationSnapshots(dbClient, r.payment_id || payment?.id));
 
   return {
     success: true,
@@ -367,6 +506,7 @@ export async function fetchPaymentReceiptDetailsAction(receiptIdOrPaymentId: str
       transactionRef: r.transaction_reference,
       notes: r.notes,
       generatedAt: r.generated_at,
+      allocationSnapshots,
       client: {
         id: client?.id,
         companyName: client?.company_name || "Unknown Company",
@@ -420,76 +560,32 @@ export async function sendReceiptEmailAction(
   }
 
   const receipt = receiptRes.receipt;
-  const recipientEmail = customRecipient || receipt.client?.email;
+  const recipientEmail = customRecipient?.trim() || receipt.client?.email?.trim();
 
   if (!recipientEmail) {
-    return { success: false, error: "Client does not have a registered email address." };
+    return { success: false, error: "Client does not have a registered email address. Please specify a recipient email." };
   }
 
-  const resendApiKey = process.env.RESEND_API_KEY;
+  const emailHtml = buildReceiptEmailHtml({
+    receiptNumber: receipt.receiptNumber,
+    clientName: receipt.client?.companyName || "Valued Client",
+    contactPerson: receipt.client?.contactPerson,
+    paymentDate: receipt.paymentDate,
+    amountReceived: Number(receipt.amountReceived) || 0,
+    paymentMethod: receipt.paymentMethod || "Electronic Transfer",
+    transactionRef: receipt.transactionRef,
+    invoiceNumber: receipt.invoice?.invoiceNumber,
+  });
 
-  if (resendApiKey && !resendApiKey.includes("your_resend_api_key")) {
-    try {
-      const response = await fetch("https://api.resend.com/emails", {
-        method: "POST",
-        headers: {
-          Authorization: `Bearer ${resendApiKey}`,
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({
-          from: "BRAND 360s Receipts <invoices@brand360s.co>",
-          to: [recipientEmail],
-          subject: `Payment Receipt ${receipt.receiptNumber} | BRAND 360s`,
-          html: `
-            <div style="font-family: sans-serif; color: #1e293b; max-width: 600px; margin: auto; padding: 24px; border: 1px solid #e2e8f0; border-radius: 12px; background: #ffffff;">
-              <h2 style="color: #243e76; margin-top: 0;">BRAND 360s</h2>
-              <p>Dear <strong>${receipt.client?.contactPerson || receipt.client?.companyName}</strong>,</p>
-              <p>Thank you for your payment. Here is your official payment acknowledgement receipt <strong>${receipt.receiptNumber}</strong>.</p>
-              <table style="width: 100%; border-collapse: collapse; margin: 20px 0; border: 1px solid #f1f5f9;">
-                <tr style="background: #f8fafc;">
-                  <td style="padding: 12px; font-weight: bold; border-bottom: 1px solid #e2e8f0;">Receipt Number:</td>
-                  <td style="padding: 12px; text-align: right; border-bottom: 1px solid #e2e8f0; font-family: monospace;">${receipt.receiptNumber}</td>
-                </tr>
-                <tr>
-                  <td style="padding: 12px; font-weight: bold; border-bottom: 1px solid #e2e8f0;">Amount Received:</td>
-                  <td style="padding: 12px; text-align: right; font-weight: bold; color: #0481A2; border-bottom: 1px solid #e2e8f0;">₹${Number(receipt.amountReceived).toLocaleString("en-IN")}</td>
-                </tr>
-                <tr style="background: #f8fafc;">
-                  <td style="padding: 12px; border-bottom: 1px solid #e2e8f0;">Payment Date:</td>
-                  <td style="padding: 12px; text-align: right; border-bottom: 1px solid #e2e8f0;">${receipt.paymentDate}</td>
-                </tr>
-                <tr>
-                  <td style="padding: 12px; border-bottom: 1px solid #e2e8f0;">Payment Method:</td>
-                  <td style="padding: 12px; text-align: right; border-bottom: 1px solid #e2e8f0;">${receipt.paymentMethod}</td>
-                </tr>
-                ${receipt.transactionRef ? `
-                <tr style="background: #f8fafc;">
-                  <td style="padding: 12px; border-bottom: 1px solid #e2e8f0;">Reference / UTR:</td>
-                  <td style="padding: 12px; text-align: right; border-bottom: 1px solid #e2e8f0; font-family: monospace;">${receipt.transactionRef}</td>
-                </tr>
-                ` : ""}
-                ${receipt.invoice?.invoiceNumber ? `
-                <tr>
-                  <td style="padding: 12px; border-bottom: 1px solid #e2e8f0;">Linked Invoice:</td>
-                  <td style="padding: 12px; text-align: right; border-bottom: 1px solid #e2e8f0; font-family: monospace;">${receipt.invoice.invoiceNumber}</td>
-                </tr>
-                ` : ""}
-              </table>
-              <p style="font-size: 13px; color: #64748b;">This is a computer-generated digital payment receipt issued by BRAND 360S PRIVATE LIMITED.</p>
-              <p style="margin-top: 24px; font-size: 13px;">Thank you for partnering with BRAND 360s.</p>
-            </div>
-          `,
-        }),
-      });
+  const sendResult = await sendEmailWithResend({
+    to: recipientEmail,
+    subject: `Official Payment Receipt ${receipt.receiptNumber} | BRAND 360s`,
+    html: emailHtml,
+  });
 
-      if (!response.ok) {
-        const errJson = await response.json();
-        return { success: false, error: errJson.message || "Resend API error." };
-      }
-      return { success: true };
-    } catch (err: any) {
-      return { success: false, error: err.message || "Failed to dispatch receipt email via Resend." };
-    }
+  if (!sendResult.success) {
+    console.error("[sendReceiptEmailAction] Resend dispatch failed:", sendResult.error);
+    return { success: false, error: sendResult.error || "Failed to dispatch receipt email via Resend." };
   }
 
   return { success: true };

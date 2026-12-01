@@ -40,7 +40,7 @@ export async function updateClientAction(
     .eq("id", user.id)
     .single();
 
-  const isAdmin = currentProfile?.role === "admin";
+  const isAdmin = currentProfile?.role?.toLowerCase() === "admin";
 
   const clientId = formData.get("client_id") as string;
   if (!clientId) {

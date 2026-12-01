@@ -124,7 +124,7 @@ export async function createContractAmendmentAction(params: {
       .eq("id", user.id)
       .single();
 
-    if (profile?.role !== "admin") {
+    if (profile?.role?.toLowerCase() !== "admin") {
       return { error: "Only an authorized Administrator can approve contract amendments." };
     }
 

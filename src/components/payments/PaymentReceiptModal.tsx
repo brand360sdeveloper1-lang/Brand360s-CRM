@@ -268,11 +268,15 @@ export function PaymentReceiptModal({
 
                 <button
                   onClick={() => {
-                    setShowEmailInput(!showEmailInput);
+                    const next = !showEmailInput;
+                    setShowEmailInput(next);
                     if (showWhatsAppInput) setShowWhatsAppInput(false);
+                    if (next && !customEmail && receipt?.client?.email) {
+                      setCustomEmail(receipt.client.email);
+                    }
                   }}
                   className="px-2.5 py-1.5 rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-100 text-xs font-semibold flex items-center gap-1 transition-all cursor-pointer"
-                  title="Email receipt to client"
+                  title="Send payment receipt via Resend email"
                 >
                   <Mail size={13} />
                   <span className="hidden sm:inline">Email</span>
@@ -346,7 +350,7 @@ export function PaymentReceiptModal({
               className="px-3 py-1 text-xs font-bold rounded-lg bg-[#077EA1] hover:bg-[#05607C] text-white flex items-center gap-1 cursor-pointer disabled:opacity-50"
             >
               {isSendingEmail ? <Loader2 size={12} className="animate-spin" /> : <Mail size={12} />}
-              <span>Send via Server</span>
+              <span>{isSendingEmail ? "Dispatching..." : "Send via Resend"}</span>
             </button>
             <button
               onClick={handleOpenMailApp}
@@ -515,7 +519,50 @@ export function PaymentReceiptModal({
                       Payment Summary &amp; Account Balance
                     </div>
                     <div className="divide-y divide-slate-100">
-                      {receipt.invoice && (
+                      {Array.isArray(receipt.allocationSnapshots) && receipt.allocationSnapshots.length > 0 ? (
+                        receipt.allocationSnapshots.map((snap: any) => (
+                          <React.Fragment key={snap.allocationId || snap.invoiceId}>
+                            <div className="flex justify-between items-center px-3.5 py-2 bg-slate-50/50">
+                              <span className="font-semibold text-[#243E76] w-3/4">
+                                Total Invoice Amount ({snap.invoiceNumber})
+                              </span>
+                              <span className="font-mono font-semibold text-slate-900 w-1/4 text-right">
+                                {formatINR(snap.invoiceTotal)}
+                              </span>
+                            </div>
+                            <div className="flex justify-between items-center px-3.5 py-2">
+                              <span className="text-slate-600 w-3/4">Previously Paid</span>
+                              <span className="font-mono text-slate-700 w-1/4 text-right">
+                                {formatINR(snap.previouslyPaid)}
+                              </span>
+                            </div>
+                            <div className="flex justify-between items-center px-3.5 py-2">
+                              <span className="text-slate-600 w-3/4">Current Payment Received</span>
+                              <span className="font-mono font-semibold text-emerald-700 w-1/4 text-right">
+                                {formatINR(snap.currentPayment)}
+                              </span>
+                            </div>
+                            <div className="flex justify-between items-center px-3.5 py-2">
+                              <span className="font-semibold text-slate-800 w-3/4">Total Paid on Invoice</span>
+                              <span className="font-mono font-bold text-emerald-700 w-1/4 text-right">
+                                {formatINR(snap.totalPaid)}
+                              </span>
+                            </div>
+                            <div className="flex justify-between items-center px-3.5 py-2 bg-rose-50/40">
+                              <span className="font-bold text-slate-800 w-3/4">
+                                Remaining Balance Due ({snap.invoiceStatus})
+                              </span>
+                              <span
+                                className={`font-mono font-bold w-1/4 text-right ${
+                                  snap.remainingBalance > 0.009 ? "text-rose-600" : "text-emerald-700"
+                                }`}
+                              >
+                                {formatINR(snap.remainingBalance)}
+                              </span>
+                            </div>
+                          </React.Fragment>
+                        ))
+                      ) : receipt.invoice ? (
                         <>
                           <div className="flex justify-between items-center px-3.5 py-2">
                             <span className="text-slate-600 w-3/4">Total Invoice Amount ({receipt.invoice.invoiceNumber})</span>
@@ -548,7 +595,7 @@ export function PaymentReceiptModal({
                             </span>
                           </div>
                         </>
-                      )}
+                      ) : null}
                       <div className="flex justify-between items-center px-3.5 py-2 bg-slate-50/70">
                         <span className="text-slate-600 w-3/4">Subtotal</span>
                         <span className="font-mono font-semibold text-slate-800 w-1/4 text-right">
@@ -571,8 +618,13 @@ export function PaymentReceiptModal({
                   {/* 5. Payment Information & Official Stamp Image */}
                   {(() => {
                     const invBalance = receipt.invoice ? Number(receipt.invoice.balanceDue) : null;
-                    const invPaid = receipt.invoice ? Number(receipt.invoice.amountPaid) : 0;
-                    const isPartiallyPaid = invBalance !== null && invBalance > 0.009 && invPaid > 0;
+                    const snaps = Array.isArray(receipt.allocationSnapshots)
+                      ? receipt.allocationSnapshots
+                      : [];
+                    const isPartiallyPaid =
+                      snaps.length > 0
+                        ? snaps.some((s: any) => Number(s.remainingBalance) > 0.009)
+                        : (receipt.invoice ? Number(receipt.invoice.balanceDue) > 0.009 && Number(receipt.invoice.amountPaid) > 0 : false);
                     const stampSrc = isPartiallyPaid ? "/Partially Paid Stamp.png" : "/PAID Stamp.png";
                     const stampAlt = isPartiallyPaid ? "Partially Paid" : "Paid in Full";
 

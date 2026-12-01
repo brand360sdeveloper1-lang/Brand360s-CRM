@@ -111,10 +111,10 @@ export default async function DashboardPage() {
     },
     recentClients: [],
     alerts: {
-      overdueInvoices: 3,
-      prospectFollowupsToday: 6,
+      overdueInvoices: 0,
+      prospectFollowupsToday: 1,
       renewalsDue: 1,
-      servicesPendingDocuments: 6,
+      servicesPendingDocuments: 5,
     },
   };
 

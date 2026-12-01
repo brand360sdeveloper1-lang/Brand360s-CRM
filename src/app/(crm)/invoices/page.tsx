@@ -2,7 +2,7 @@
 
 import { useEffect, useState, useCallback, useRef } from "react";
 import Link from "next/link";
-import { FileText, Search, Plus, Mail, Download, CheckCircle2, Clock, AlertCircle, RefreshCw, Eye, XCircle, MessageSquare } from "lucide-react";
+import { FileText, Search, Plus, Mail, Download, CheckCircle2, Clock, AlertCircle, RefreshCw, Eye, XCircle, MessageSquare, Loader2 } from "lucide-react";
 import { fetchInvoicesAction, sendInvoiceEmailAction, cancelInvoiceAction } from "@/app/actions/invoices";
 import { formatINR } from "@/lib/utils";
 import { CreateInvoiceModal } from "@/components/invoices/CreateInvoiceModal";
@@ -50,18 +50,31 @@ export default function InvoicesPage() {
     loadData();
   }, [loadData]);
 
-  const handleSendEmail = async (invoiceId: string) => {
+  const handleSendEmail = async (invoiceId: string, invoiceObj?: any) => {
+    let emailToSend: string | undefined = undefined;
+    const inv = invoiceObj || invoices.find((i) => i.id === invoiceId);
+
+    // If client email is missing or empty, ask user for recipient email
+    const existingEmail = inv?.client?.email || inv?.email;
+    if (!existingEmail || !existingEmail.trim()) {
+      const prompted = prompt(
+        `Client has no registered email on file for ${inv?.companyName || "this invoice"}.\nPlease enter recipient email address:`
+      );
+      if (!prompted || !prompted.trim()) return;
+      emailToSend = prompted.trim();
+    }
+
     setSendingId(invoiceId);
     try {
-      const res = await sendInvoiceEmailAction(invoiceId);
+      const res = await sendInvoiceEmailAction(invoiceId, emailToSend);
       if (res.success) {
-        success("Invoice dispatched", "Invoice email sent to client billing contact.");
+        success("Invoice Dispatched via Resend", `Sent to ${emailToSend || existingEmail || "client"}.`);
         loadData();
       } else if (res.error) {
         toastError("Email delivery failed", res.error);
       }
     } catch {
-      toastError("Delivery failed", "Server connection error.");
+      toastError("Delivery failed", "Server connection error while connecting to Resend.");
     } finally {
       setSendingId(null);
     }
@@ -327,12 +340,16 @@ export default function InvoicesPage() {
                             <Eye size={14} />
                           </button>
                           <button
-                            onClick={() => handleSendEmail(inv.id)}
+                            onClick={() => handleSendEmail(inv.id, inv)}
                             disabled={sendingId === inv.id}
-                            className="p-1.5 text-slate-500 hover:text-[#0481A2] hover:bg-slate-100 rounded-md transition-colors cursor-pointer"
-                            title={inv.emailSentAt ? `Sent to ${inv.emailSentTo}` : "Dispatch via Resend Email"}
+                            className="p-1.5 text-slate-500 hover:text-[#0481A2] hover:bg-slate-100 rounded-md transition-colors cursor-pointer disabled:opacity-50"
+                            title={inv.emailSentAt ? `Sent to ${inv.emailSentTo} via Resend (Click to resend)` : "Send Tax Invoice via Resend"}
                           >
-                            <Mail size={14} className={sendingId === inv.id ? "animate-pulse text-[#0481A2]" : inv.emailSentAt ? "text-emerald-600" : ""} />
+                            {sendingId === inv.id ? (
+                              <Loader2 size={14} className="animate-spin text-[#0481A2]" />
+                            ) : (
+                              <Mail size={14} className={inv.emailSentAt ? "text-emerald-600" : ""} />
+                            )}
                           </button>
                           <button
                             onClick={() => handleOpenWhatsApp(inv)}
