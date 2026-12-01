@@ -53,14 +53,7 @@ export function DashboardHeader({
           <ChevronDown size={14} className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none" />
         </div>
 
-        {/* Add New Client Button */}
-        <Link
-          href="/clients/new"
-          className="inline-flex items-center gap-2 px-4 sm:px-5 py-2.5 bg-[#1A2B4C] hover:bg-[#15233E] text-white text-xs sm:text-sm font-semibold rounded-xl shadow-xs transition-colors cursor-pointer"
-        >
-          <Plus size={16} />
-          <span>Add New Client</span>
-        </Link>
+
       </div>
     </div>
   );
