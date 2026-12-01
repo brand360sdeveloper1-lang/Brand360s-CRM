@@ -6,6 +6,8 @@ import { revalidatePath } from "next/cache";
 import { generateInvoiceNumberAction as generateNextInvoiceNumber } from "@/lib/invoices/invoice-number";
 import { sendEmailWithResend, buildInvoiceEmailHtml } from "@/lib/email/resend";
 import { fetchCrmSettingsAction } from "@/app/actions/settings";
+import { buildInvoicePdfDocumentHtml } from "@/lib/pdf/invoice-html-template";
+import { generatePdfBufferFromHtml } from "@/lib/pdf/chromium-pdf";
 
 export interface InvoiceActionState {
   error?: string | null;
@@ -70,6 +72,7 @@ export async function fetchInvoicesAction(clientId?: string) {
           client_code,
           contact_person,
           email,
+          billing_email,
           phone,
           address,
           city,
@@ -203,6 +206,7 @@ export async function fetchInvoiceByIdAction(invoiceId: string): Promise<Invoice
           client_code,
           contact_person,
           email,
+          billing_email,
           phone,
           address,
           city,
@@ -662,7 +666,7 @@ export async function allocatePaymentToInvoiceAction(
 }
 
 /**
- * Dispatch an invoice email via Resend
+ * Dispatch an invoice email with the Chromium-rendered Tax Invoice PDF attached via Resend
  */
 export async function sendInvoiceEmailAction(
   invoiceId: string,
@@ -670,66 +674,59 @@ export async function sendInvoiceEmailAction(
 ): Promise<InvoiceActionState> {
   const supabase = await createClient();
 
-  const { data: invoice, error } = await supabase
-    .from("invoices")
-    .select(`
-      id,
-      invoice_number,
-      total_amount,
-      amount_paid,
-      balance_due,
-      due_date,
-      issue_date,
-      client:clients!client_id (
-        company_name,
-        email,
-        billing_email,
-        contact_person
-      )
-    `)
-    .eq("id", invoiceId)
-    .single();
+  const [invRes, settings] = await Promise.all([
+    fetchInvoiceByIdAction(invoiceId),
+    fetchCrmSettingsAction(),
+  ]);
 
-  const client = Array.isArray(invoice?.client) ? invoice.client[0] : invoice?.client;
-  const recipientEmail = customRecipient?.trim() || client?.billing_email?.trim() || client?.email?.trim();
-
-  if (error || !invoice) {
-    return { error: "Invoice not found or database query failed." };
+  if (!invRes?.success || !invRes?.data) {
+    return { error: invRes?.error || "Invoice not found or database query failed." };
   }
+
+  const invoice = invRes.data;
+  const client = invoice.client || {};
+  const recipientEmail =
+    customRecipient?.trim() || client?.billing_email?.trim() || client?.email?.trim();
 
   if (!recipientEmail) {
-    return { error: "Client does not have a registered billing email address. Please specify a recipient email." };
+    return {
+      error: "Client does not have a registered billing email address. Please specify a recipient email.",
+    };
   }
 
-  // Fetch CRM bank settings for email body
-  const settings = await fetchCrmSettingsAction();
+  let pdfBase64: string;
+  try {
+    const html = buildInvoicePdfDocumentHtml(invoice, settings);
+    const pdfBuffer = await generatePdfBufferFromHtml(html);
+    pdfBase64 = pdfBuffer.toString("base64");
+  } catch (pdfErr: any) {
+    console.error("[sendInvoiceEmailAction] Puppeteer PDF generation failed:", pdfErr);
+    return {
+      error: pdfErr?.message || "Failed to generate invoice PDF with Chromium.",
+    };
+  }
 
-  const totalAmount = Number(invoice.total_amount) || 0;
-  const amountPaid = Number(invoice.amount_paid) || 0;
-  const balanceDue = Number(invoice.balance_due) ?? Math.max(0, totalAmount - amountPaid);
-
+  const invNum = invoice.invoice_number || invoice.invoiceNumber || "Tax-Invoice";
   const emailHtml = buildInvoiceEmailHtml({
-    invoiceNumber: invoice.invoice_number,
+    invoiceNumber: invNum,
     clientName: client?.company_name || "Valued Client",
     contactPerson: client?.contact_person,
-    issueDate: invoice.issue_date,
     dueDate: invoice.due_date,
-    totalAmount,
-    amountPaid,
-    balanceDue,
-    bankDetails: {
-      bankName: settings?.bank_name,
-      accountNumber: settings?.account_number,
-      ifsc: settings?.ifsc,
-      accountHolder: settings?.account_holder_name,
-      upiId: settings?.upi_id,
-    },
   });
+
+  const filename = `${String(invNum).replace(/[^a-zA-Z0-9._-]/g, "_")}.pdf`;
 
   const sendResult = await sendEmailWithResend({
     to: recipientEmail,
-    subject: `Tax Invoice ${invoice.invoice_number} | BRAND 360s`,
+    subject: `Tax Invoice ${invNum} | BRAND 360s`,
     html: emailHtml,
+    attachments: [
+      {
+        filename,
+        content: pdfBase64,
+        content_type: "application/pdf",
+      },
+    ],
   });
 
   if (!sendResult.success) {

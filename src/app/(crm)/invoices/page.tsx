@@ -51,12 +51,11 @@ export default function InvoicesPage() {
   }, [loadData]);
 
   const handleSendEmail = async (invoiceId: string, invoiceObj?: any) => {
-    let emailToSend: string | undefined = undefined;
     const inv = invoiceObj || invoices.find((i) => i.id === invoiceId);
+    const existingEmail = (inv?.client?.billing_email || inv?.client?.email || inv?.email || "").trim();
+    let emailToSend: string | undefined = existingEmail || undefined;
 
-    // If client email is missing or empty, ask user for recipient email
-    const existingEmail = inv?.client?.email || inv?.email;
-    if (!existingEmail || !existingEmail.trim()) {
+    if (!emailToSend) {
       const prompted = prompt(
         `Client has no registered email on file for ${inv?.companyName || "this invoice"}.\nPlease enter recipient email address:`
       );
@@ -68,13 +67,13 @@ export default function InvoicesPage() {
     try {
       const res = await sendInvoiceEmailAction(invoiceId, emailToSend);
       if (res.success) {
-        success("Invoice Dispatched via Resend", `Sent to ${emailToSend || existingEmail || "client"}.`);
+        success("Invoice PDF Dispatched via Resend", `Sent PDF attachment to ${emailToSend}.`);
         loadData();
       } else if (res.error) {
         toastError("Email delivery failed", res.error);
       }
-    } catch {
-      toastError("Delivery failed", "Server connection error while connecting to Resend.");
+    } catch (err: any) {
+      toastError("Delivery failed", err?.message || "Failed to generate or dispatch invoice PDF.");
     } finally {
       setSendingId(null);
     }
@@ -391,6 +390,7 @@ export default function InvoicesPage() {
           invoiceId={previewInvoice.id}
           isOpen={!!previewInvoice}
           onClose={() => setPreviewInvoice(null)}
+          onSuccess={() => loadData()}
         />
       )}
     </div>

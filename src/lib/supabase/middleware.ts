@@ -1,5 +1,6 @@
 import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
+import { isReportsAllowedUser } from "@/lib/constants/reports-access";
 
 export async function updateSession(request: NextRequest) {
   let supabaseResponse = NextResponse.next({
@@ -15,6 +16,7 @@ export async function updateSession(request: NextRequest) {
 
   let user: any = null;
   let userRole = "employee";
+  let userFullName = "";
   let isActive = true;
   let isTransientAuthError = false;
 
@@ -67,12 +69,13 @@ export async function updateSession(request: NextRequest) {
     if (user) {
       const { data: profile } = await supabase
         .from("profiles")
-        .select("role, is_active")
+        .select("role, is_active, full_name")
         .eq("id", user.id)
         .single();
 
       if (profile) {
         userRole = profile.role;
+        userFullName = profile.full_name || "";
         isActive = profile.is_active;
       }
     }
@@ -95,6 +98,7 @@ export async function updateSession(request: NextRequest) {
         if (parsed?.id) {
           user = { id: parsed.id, email: parsed.email };
           userRole = parsed.role || "admin";
+          userFullName = parsed.full_name || "";
           isActive = parsed.is_active !== false;
         }
       } catch {
@@ -143,6 +147,22 @@ export async function updateSession(request: NextRequest) {
     // Protect Admin-only routes (/employees, /settings)
     if (path.startsWith("/employees") || path.startsWith("/settings")) {
       if (userRole !== "admin") {
+        const url = request.nextUrl.clone();
+        url.pathname = "/dashboard";
+        return NextResponse.redirect(url);
+      }
+    }
+
+    // Protect Reports route (CEO only)
+    if (path.startsWith("/reports")) {
+      if (
+        !isReportsAllowedUser({
+          id: user.id,
+          email: user.email,
+          full_name: userFullName,
+          role: userRole,
+        })
+      ) {
         const url = request.nextUrl.clone();
         url.pathname = "/dashboard";
         return NextResponse.redirect(url);

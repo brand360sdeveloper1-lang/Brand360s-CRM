@@ -114,11 +114,11 @@ export function ClientPaymentsTab({
   };
 
   const handleSendInvoiceEmail = async (invoiceId: string, invoiceObj?: any) => {
-    let emailToSend: string | undefined = undefined;
     const inv = invoiceObj || clientInvoices.find((i: any) => i.id === invoiceId);
+    const existingEmail = (inv?.client?.billing_email || inv?.client?.email || inv?.email || "").trim();
+    let emailToSend: string | undefined = existingEmail || undefined;
 
-    const existingEmail = inv?.client?.email || inv?.email;
-    if (!existingEmail || !existingEmail.trim()) {
+    if (!emailToSend) {
       const prompted = prompt(
         `Client has no registered email on file for ${inv?.companyName || "this invoice"}.\nPlease enter recipient email address:`
       );
@@ -130,13 +130,13 @@ export function ClientPaymentsTab({
     try {
       const res = await sendInvoiceEmailAction(invoiceId, emailToSend);
       if (res.success) {
-        success("Invoice sent via Resend", `Dispatched to ${emailToSend || existingEmail || "client"}.`);
-        loadData();
+        success("Invoice PDF sent via Resend", `Dispatched PDF attachment to ${emailToSend}.`);
+        loadData(true);
       } else {
         toastError("Email dispatch failed", res.error || "Unable to send invoice email.");
       }
-    } catch {
-      toastError("Email dispatch failed", "Server connection error while connecting to Resend.");
+    } catch (err: any) {
+      toastError("Email dispatch failed", err?.message || "Failed to generate or dispatch invoice PDF.");
     } finally {
       setSendingInvoiceId(null);
     }
@@ -520,13 +520,12 @@ export function ClientPaymentsTab({
                             )}
                           </td>
                           <td className="py-2.5 px-3 text-center">
-                            <span className={`inline-flex items-center px-2 py-0.5 rounded text-[10px] font-semibold ${
-                              inv.status === "Paid"
-                                ? "bg-emerald-50 text-emerald-700"
-                                : inv.status === "Cancelled" || inv.status === "Void"
+                            <span className={`inline-flex items-center px-2 py-0.5 rounded text-[10px] font-semibold ${inv.status === "Paid"
+                              ? "bg-emerald-50 text-emerald-700"
+                              : inv.status === "Cancelled" || inv.status === "Void"
                                 ? "bg-slate-100 text-slate-500 line-through"
                                 : "bg-sky-50 text-sky-700"
-                            }`}>
+                              }`}>
                               {inv.status}
                             </span>
                           </td>

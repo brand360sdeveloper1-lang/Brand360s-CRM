@@ -1,6 +1,6 @@
 "use client";
 
-import { Calendar, Users, Download, RefreshCw, Printer } from "lucide-react";
+import { Calendar, Users, Download, RefreshCw } from "lucide-react";
 import { SalespersonOption } from "@/app/actions/reports";
 
 interface ReportsHeaderProps {
@@ -37,8 +37,8 @@ export function ReportsHeader({
   ];
 
   return (
-    <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 pb-2 border-b border-slate-200/80">
-      {/* Title & Subtitle matching Mockup 1 */}
+    <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 pb-1">
+      {/* Title, Role Badge & Subtitle matching reference */}
       <div>
         <div className="flex items-center gap-2.5">
           <h1 className="text-2xl sm:text-3xl font-extrabold font-heading text-[#1B3260] tracking-tight">
@@ -51,13 +51,12 @@ export function ReportsHeader({
           )}
         </div>
         <p className="text-xs sm:text-sm text-slate-500 mt-1">
-          Track sales activity, client growth and revenue performance.
+          Understand revenue, clients, sales performance and service delivery.
         </p>
       </div>
 
-      {/* Right side controls matching Image 1 */}
+      {/* Right side controls: Refresh, Date Range, Salesperson, Export Report */}
       <div className="flex flex-wrap items-center gap-2.5 self-start lg:self-auto">
-        {/* Refresh button */}
         <button
           onClick={onRefresh}
           disabled={isLoading}
@@ -68,7 +67,7 @@ export function ReportsHeader({
           <RefreshCw size={15} className={isLoading ? "animate-spin text-[#0481A2]" : ""} />
         </button>
 
-        {/* Date Range Selector Dropdown */}
+        {/* Date Range Dropdown */}
         <div className="relative inline-flex items-center">
           <div className="absolute left-3 text-slate-500 pointer-events-none">
             <Calendar size={14} />
@@ -89,7 +88,7 @@ export function ReportsHeader({
           </div>
         </div>
 
-        {/* Salesperson Selector Dropdown */}
+        {/* Salesperson Dropdown (CEO excluded) */}
         <div className="relative inline-flex items-center">
           <div className="absolute left-3 text-slate-500 pointer-events-none">
             <Users size={14} />

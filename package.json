@@ -10,6 +10,7 @@
   },
   "dependencies": {
     "@hookform/resolvers": "^7.0.5",
+    "@sparticuz/chromium": "^158.0.0",
     "@supabase/ssr": "^0.12.7",
     "@supabase/supabase-js": "^2.119.0",
     "autoprefixer": "^10.6.2",
@@ -23,6 +24,7 @@
     "next": "^16.4.6",
     "pdf-lib": "^1.17.1",
     "postcss": "^8.5.32",
+    "puppeteer-core": "^25.19.0",
     "react": "^19.0.0",
     "react-dom": "^19.0.0",
     "react-hook-form": "^7.91.0",

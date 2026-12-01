@@ -798,24 +798,33 @@ export function ClientDetailedServiceCard({
               {service.activities.length === 0 ? (
                 <p className="text-xs text-slate-400 py-3 text-center">No activity recorded for this service yet.</p>
               ) : (
-                <div className="relative pl-6 space-y-4 before:absolute before:left-2 before:top-2 before:bottom-2 before:w-[2px] before:bg-slate-200">
-                  {service.activities.map((act) => (
-                    <div key={act.id} className="relative text-xs flex items-start gap-4">
-                      {/* Node Dot */}
-                      <div className="absolute -left-6 top-1 w-3 h-3 rounded-full bg-emerald-500 ring-4 ring-white" />
-                      <div className="min-w-[130px] text-[11px] text-slate-400 font-sans font-number">
-                        {new Date(act.timestamp).toLocaleDateString("en-IN", {
-                          day: "2-digit",
-                          month: "short",
-                          year: "numeric",
-                        })}
+                <div>
+                  {service.activities.map((act, idx) => {
+                    const isLast = idx === service.activities.length - 1;
+                    return (
+                      <div key={act.id} className="flex items-stretch gap-3 text-xs">
+                        {/* Centered Timeline Rail */}
+                        <div className="flex flex-col items-center w-4 shrink-0">
+                          <div className="mt-1 w-3 h-3 rounded-full bg-emerald-500 ring-4 ring-white shrink-0" />
+                          {!isLast && <div className="w-[2px] flex-1 bg-slate-200 my-1" />}
+                        </div>
+
+                        <div className={`flex-1 flex items-start gap-4 ${!isLast ? "pb-4" : ""}`}>
+                          <div className="min-w-[130px] text-[11px] text-slate-400 font-sans font-number">
+                            {new Date(act.timestamp).toLocaleDateString("en-IN", {
+                              day: "2-digit",
+                              month: "short",
+                              year: "numeric",
+                            })}
+                          </div>
+                          <div className="flex-1">
+                            <strong className="text-slate-900 font-semibold block">{act.title}</strong>
+                            <p className="text-slate-500 text-[11px] leading-relaxed mt-0.5">{act.description}</p>
+                          </div>
+                        </div>
                       </div>
-                      <div className="flex-1">
-                        <strong className="text-slate-900 font-semibold block">{act.title}</strong>
-                        <p className="text-slate-500 text-[11px] leading-relaxed mt-0.5">{act.description}</p>
-                      </div>
-                    </div>
-                  ))}
+                    );
+                  })}
                 </div>
               )}
             </div>
