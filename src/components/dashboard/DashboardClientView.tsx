@@ -54,7 +54,7 @@ export function DashboardClientView({
         isLoading={isPending}
       />
 
-      {/* 2. Top Primary Financial & Service KPIs (Total Clients, Active Services, Monthly Completed, Total Amount, Payment Received, Payment Due) */}
+      {/* 2. Top Primary Financial & Service KPIs (Scoped to user or whole team for admin) */}
       <DashboardKpiRow
         totalClients={data.kpis.totalClients}
         totalClientsChange={data.kpis.totalClientsChange}
@@ -67,7 +67,7 @@ export function DashboardClientView({
         paymentDue={data.financials?.paymentDue ?? data.financials?.totalOutstanding ?? 0}
       />
 
-      {/* 3. Follow-up Command Center Row (Separated Client Follow-ups & Follow-up Page Pipeline) */}
+      {/* 3. Follow-up Command Center Row (Client Follow-ups 5 fields + Leads Page Follow-ups 3 fields) */}
       <FollowupSummaryRow
         clientFollowupStats={data.clientFollowupStats}
         pipelineFollowupStats={data.pipelineFollowupStats}

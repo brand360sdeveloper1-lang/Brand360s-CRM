@@ -86,9 +86,25 @@ export function ReportsContentTabs({
   }, [clientList, searchQuery]);
 
   const filteredEmployees = useMemo(() => {
-    if (!searchQuery.trim()) return salespersonPerformance;
+    // Strictly exclude CEO (CEO does not handle clients)
+    const isCeo = (e: any) => {
+      const name = (e.name || "").toLowerCase();
+      const email = (e.email || "").toLowerCase();
+      const role = (e.role || "").toLowerCase();
+      return (
+        name === "ceo" ||
+        name.includes("ceo") ||
+        email === "brand360s.developer2@gmail.com" ||
+        email.includes("developer2") ||
+        role === "admin" ||
+        role === "administrator"
+      );
+    };
+
+    const validEmployees = (salespersonPerformance || []).filter((e) => !isCeo(e));
+    if (!searchQuery.trim()) return validEmployees;
     const q = searchQuery.toLowerCase();
-    return salespersonPerformance.filter(
+    return validEmployees.filter(
       (e) => e.name.toLowerCase().includes(q) || e.role.toLowerCase().includes(q)
     );
   }, [salespersonPerformance, searchQuery]);

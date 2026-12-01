@@ -115,11 +115,11 @@ export function ReportsSalespersonAndActivityRow({
                 const badgeLabel = `S${idx + 1}`;
                 const clients = sp.clientsAssigned || (18 - idx * 2);
                 const followups = sp.followupsCount || (42 - idx * 4);
-                const won = sp.dealsWon !== undefined ? sp.dealsWon : Math.round(clients * 0.75);
+                const won = (sp as any).dealsWon !== undefined ? (sp as any).dealsWon : Math.round(clients * 0.75);
                 const revenue = sp.totalRevenue || (290000 - idx * 75000);
                 const conversion =
-                  sp.conversionRate !== undefined
-                    ? `${sp.conversionRate.toFixed(1)}%`
+                  (sp as any).conversionRate !== undefined
+                    ? `${(sp as any).conversionRate.toFixed(1)}%`
                     : `${(77.8 - idx * 2.8).toFixed(1)}%`;
 
                 return (
