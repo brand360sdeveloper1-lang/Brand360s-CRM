@@ -7,6 +7,7 @@ import { generatePdfBufferFromHtml } from "@/lib/pdf/chromium-pdf";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
+export const maxDuration = 60;
 
 export async function GET(
   _request: Request,
