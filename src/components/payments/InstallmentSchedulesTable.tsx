@@ -98,6 +98,7 @@ export function InstallmentSchedulesTable({
           invoiceId: inst.invoiceId || inst.linkedInvoiceId || null,
           invoiceNumber: invNum,
           invoicedTotal: Number(inst.invoiceTotal) || 0,
+          invoicedPaid: Number(inst.invoiceAmountPaid) || 0,
           items: [] as any[],
           totalScheduled: 0,
           received: 0,
@@ -117,6 +118,9 @@ export function InstallmentSchedulesTable({
       if (Number(inst.invoiceTotal) > sGroup.invoicedTotal) {
         sGroup.invoicedTotal = Number(inst.invoiceTotal);
       }
+      if (Number(inst.invoiceAmountPaid) > sGroup.invoicedPaid) {
+        sGroup.invoicedPaid = Number(inst.invoiceAmountPaid);
+      }
       if (rem > 0 && inst.dueDate && (!sGroup.nextDueDate || inst.dueDate < sGroup.nextDueDate)) {
         sGroup.nextDueDate = inst.dueDate;
       }
@@ -130,22 +134,27 @@ export function InstallmentSchedulesTable({
 
     return Array.from(map.values()).map((c) => {
       let clientPlanTotal = 0;
+      let clientReceivedTotal = 0;
       const services = Array.from(c.servicesMap.values()).map((s: any) => {
         s.items.sort((a: any, b: any) => (Number(a.installmentNumber) || 0) - (Number(b.installmentNumber) || 0));
         const svcPlan = s.invoicedTotal > 0 ? s.invoicedTotal : s.totalScheduled;
+        const svcReceived = s.invoicedTotal > 0 ? Math.max(s.received, s.invoicedPaid) : s.received;
         s.totalScheduled = svcPlan;
-        s.outstanding = Math.max(0, svcPlan - s.received);
+        s.received = svcReceived;
+        s.outstanding = Math.max(0, svcPlan - svcReceived);
         clientPlanTotal += svcPlan;
+        clientReceivedTotal += svcReceived;
         const sStatus =
           s.outstanding <= 0.009 && svcPlan > 0
             ? "Paid"
-            : s.received > 0
+            : svcReceived > 0
               ? "Partially Paid"
               : "Upcoming";
         return { ...s, status: sStatus };
       });
       c.totalPlan = clientPlanTotal;
-      c.totalOutstanding = Math.max(0, clientPlanTotal - c.totalReceived);
+      c.totalReceived = clientReceivedTotal;
+      c.totalOutstanding = Math.max(0, clientPlanTotal - clientReceivedTotal);
       const overallStatus =
         c.totalOutstanding <= 0.009 && c.totalPlan > 0
           ? "Paid"
