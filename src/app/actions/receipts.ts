@@ -4,6 +4,9 @@ import { createClient } from "@/lib/supabase/server";
 import { createClient as createSupabaseClient } from "@supabase/supabase-js";
 import { revalidatePath } from "next/cache";
 import { sendEmailWithResend, buildReceiptEmailHtml } from "@/lib/email/resend";
+import { fetchCrmSettingsAction } from "@/app/actions/settings";
+import { buildReceiptPdfDocumentHtml } from "@/lib/pdf/receipt-html-template";
+import { generatePdfBufferFromHtml } from "@/lib/pdf/chromium-pdf";
 
 // Server-side helper to get authenticated service-role client for reliable financial document access
 function getServiceRoleClient() {
@@ -548,13 +551,17 @@ export async function fetchPaymentReceiptDetailsAction(receiptIdOrPaymentId: str
 }
 
 /**
- * Dispatch a Payment Receipt Email to the client via Resend
+ * Dispatch a Payment Receipt Email with the Chromium-rendered Receipt PDF attached via Resend
  */
 export async function sendReceiptEmailAction(
   receiptId: string,
   customRecipient?: string
 ): Promise<{ success: boolean; error?: string }> {
-  const receiptRes = await fetchPaymentReceiptDetailsAction(receiptId);
+  const [receiptRes, settings] = await Promise.all([
+    fetchPaymentReceiptDetailsAction(receiptId),
+    fetchCrmSettingsAction(),
+  ]);
+
   if (!receiptRes.success || !receiptRes.receipt) {
     return { success: false, error: receiptRes.error || "Receipt not found." };
   }
@@ -563,7 +570,23 @@ export async function sendReceiptEmailAction(
   const recipientEmail = customRecipient?.trim() || receipt.client?.email?.trim();
 
   if (!recipientEmail) {
-    return { success: false, error: "Client does not have a registered email address. Please specify a recipient email." };
+    return {
+      success: false,
+      error: "Client does not have a registered email address. Please specify a recipient email.",
+    };
+  }
+
+  let pdfBase64: string;
+  try {
+    const html = buildReceiptPdfDocumentHtml(receipt, settings);
+    const pdfBuffer = await generatePdfBufferFromHtml(html);
+    pdfBase64 = pdfBuffer.toString("base64");
+  } catch (pdfErr: any) {
+    console.error("[sendReceiptEmailAction] Puppeteer PDF generation failed:", pdfErr);
+    return {
+      success: false,
+      error: pdfErr?.message || "Failed to generate receipt PDF with Chromium.",
+    };
   }
 
   const emailHtml = buildReceiptEmailHtml({
@@ -571,16 +594,21 @@ export async function sendReceiptEmailAction(
     clientName: receipt.client?.companyName || "Valued Client",
     contactPerson: receipt.client?.contactPerson,
     paymentDate: receipt.paymentDate,
-    amountReceived: Number(receipt.amountReceived) || 0,
-    paymentMethod: receipt.paymentMethod || "Electronic Transfer",
-    transactionRef: receipt.transactionRef,
-    invoiceNumber: receipt.invoice?.invoiceNumber,
   });
+
+  const filename = `${String(receipt.receiptNumber || "Payment-Receipt").replace(/[^a-zA-Z0-9._-]/g, "_")}.pdf`;
 
   const sendResult = await sendEmailWithResend({
     to: recipientEmail,
     subject: `Official Payment Receipt ${receipt.receiptNumber} | BRAND 360s`,
     html: emailHtml,
+    attachments: [
+      {
+        filename,
+        content: pdfBase64,
+        content_type: "application/pdf",
+      },
+    ],
   });
 
   if (!sendResult.success) {
