@@ -1,8 +1,24 @@
 "use server";
 
 import { createClient } from "@/lib/supabase/server";
+import { createClient as createSupabaseClient } from "@supabase/supabase-js";
 import { isSupabaseConfigured } from "@/lib/supabase/config";
 import { isReportsAllowedUser } from "@/lib/constants/reports-access";
+
+function getServiceRoleClient() {
+  const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
+  const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
+
+  if (supabaseUrl && serviceKey && !serviceKey.includes("placeholder")) {
+    return createSupabaseClient(supabaseUrl, serviceKey, {
+      auth: {
+        autoRefreshToken: false,
+        persistSession: false,
+      },
+    });
+  }
+  return null;
+}
 
 export interface ReportSummaryKpis {
   totalAmount: number;
@@ -395,6 +411,7 @@ export async function fetchComprehensiveReportsAction(
       id: currentUserId,
       email: currentUserEmail,
       full_name: currentUserName,
+      role: currentUserRole,
     });
 
     if (!isAuthorized) {
@@ -445,7 +462,8 @@ export async function fetchComprehensiveReportsAction(
       };
     }
 
-    const isAdmin = currentUserRole === "admin";
+    // Both CEO and Yogeetha see the exact same entire-website report (bypassing employee RLS after authorization check)
+    const dataClient = getServiceRoleClient() || supabase;
 
     // 2. Compute date boundaries
     const now = new Date();
@@ -472,7 +490,7 @@ export async function fetchComprehensiveReportsAction(
       toDate = now;
     }
 
-    // 3. Query all core datasets
+    // 3. Query all core datasets across the entire website
     const [
       clientsRes,
       paymentsRes,
@@ -481,15 +499,15 @@ export async function fetchComprehensiveReportsAction(
       followupsRes,
       profilesRes,
     ] = await Promise.all([
-      supabase.from("clients").select("*").order("created_at", { ascending: false }),
-      supabase
+      dataClient.from("clients").select("*").order("created_at", { ascending: false }),
+      dataClient
         .from("payments")
         .select("*")
         .order("payment_date", { ascending: false }),
-      supabase.from("invoices").select("*").order("created_at", { ascending: false }),
-      supabase.from("client_services").select("*").order("created_at", { ascending: false }),
-      supabase.from("follow_ups").select("*").order("created_at", { ascending: false }),
-      supabase.from("profiles").select("id, full_name, email, role"),
+      dataClient.from("invoices").select("*").order("created_at", { ascending: false }),
+      dataClient.from("client_services").select("*").order("created_at", { ascending: false }),
+      dataClient.from("follow_ups").select("*").order("created_at", { ascending: false }),
+      dataClient.from("profiles").select("id, full_name, email, role"),
     ]);
 
     const rawClients = clientsRes.data || [];
@@ -504,31 +522,10 @@ export async function fetchComprehensiveReportsAction(
       (p: any) => p.status !== "Cancelled" && p.status !== "Reversed"
     );
 
-    // 4. Role-based isolation
+    // 4. Full website visibility for both CEO and Yogeetha (filter only if a specific salesperson is selected)
     let visibleClients = rawClients;
     let visibleServices = rawServices;
     let visibleFollowups = rawFollowups;
-
-    if (!isAdmin) {
-      visibleServices = rawServices.filter(
-        (s: any) =>
-          s.assigned_employee_id === currentUserId ||
-          rawClients.find((c: any) => c.id === s.client_id)?.assigned_salesperson === currentUserId
-      );
-
-      const clientIdsWithAssignedService = new Set(
-        rawServices
-          .filter((s: any) => s.assigned_employee_id === currentUserId)
-          .map((s: any) => s.client_id)
-      );
-
-      visibleClients = rawClients.filter(
-        (c: any) =>
-          c.assigned_salesperson === currentUserId || clientIdsWithAssignedService.has(c.id)
-      );
-
-      visibleFollowups = rawFollowups.filter((f: any) => f.assigned_to === currentUserId);
-    }
 
     // Filter by specific salesperson if selected
     if (salespersonId && salespersonId !== "all") {
@@ -543,11 +540,11 @@ export async function fetchComprehensiveReportsAction(
     const visibleClientIds = new Set(visibleClients.map((c: any) => c.id));
     const profileMap = new Map(rawProfiles.map((p: any) => [p.id, p]));
 
-    const visibleInvoices = isAdmin && salespersonId === "all"
+    const visibleInvoices = salespersonId === "all"
       ? rawInvoices
       : rawInvoices.filter((inv: any) => visibleClientIds.has(inv.client_id));
 
-    const visiblePayments = isAdmin && salespersonId === "all"
+    const visiblePayments = salespersonId === "all"
       ? validRawPayments
       : validRawPayments.filter((pmt: any) => visibleClientIds.has(pmt.client_id));
 
