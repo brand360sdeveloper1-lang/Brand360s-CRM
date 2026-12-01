@@ -23,16 +23,11 @@ interface DashboardKpiRowProps {
 }
 
 export function DashboardKpiRow({
-  totalClients = 6,
-  totalClientsChange = "+6.7% vs. last month",
-  activeServices = 10,
-  activeServicesChange = "+8.1% vs. last month",
-  totalAmount = 311805,
-  paymentsReceived = 153100,
-  paymentsReceivedChange = "+18.9% vs. last month",
-  outstanding = 158705,
-  outstandingChange = "-5.4% vs. last month",
-  paymentDue = 158705,
+  totalClients = 0,
+  activeServices = 0,
+  totalAmount = 0,
+  paymentsReceived = 0,
+  paymentDue = 0,
   monthlyCompleted = 0,
 }: DashboardKpiRowProps) {
   const cards = [

@@ -57,13 +57,13 @@ export function FollowupSummaryRow({
 
   // Client follow-up data
   const clientsData: FollowupMetricsGroup = clientFollowupStats || {
-    total: 5,
-    today: 1,
-    thisMonth: 1,
-    future: 4,
+    total: 0,
+    today: 0,
+    thisMonth: 0,
+    future: 0,
     overdue: 0,
-    targetDateDues: 2,
-    paymentDueCount: 3,
+    targetDateDues: 0,
+    paymentDueCount: 0,
     upcomingList: [],
     todayList: [],
     thisMonthList: [],
@@ -74,12 +74,12 @@ export function FollowupSummaryRow({
 
   // Leads pipeline data (Leads Page: New Leads + Follow-ups)
   const pipelineData: FollowupMetricsGroup = pipelineFollowupStats || {
-    total: total || 1766,
-    newLeads: 1764,
-    activeFollowups: 2,
+    total: total || 0,
+    newLeads: 0,
+    activeFollowups: 0,
     today: today || 0,
     thisMonth: thisMonth || 0,
-    future: future || 2,
+    future: future || 0,
     overdue: overdue || 0,
     upcomingList: [],
   };
@@ -119,7 +119,7 @@ export function FollowupSummaryRow({
     {
       id: "targetDateDues" as const,
       label: "Target Date Dues",
-      value: clientsData.targetDateDues !== undefined ? clientsData.targetDateDues : 2,
+      value: clientsData.targetDateDues ?? 0,
       sublabel: "Delivery milestones due",
       icon: Target,
       iconColor: "text-amber-600",
@@ -129,7 +129,7 @@ export function FollowupSummaryRow({
     {
       id: "paymentDue" as const,
       label: "Payment Due",
-      value: clientsData.paymentDueCount !== undefined ? clientsData.paymentDueCount : 3,
+      value: clientsData.paymentDueCount ?? 0,
       sublabel: "Clients with pending dues",
       icon: CreditCard,
       iconColor: "text-[#0481A2]",
@@ -177,26 +177,7 @@ export function FollowupSummaryRow({
     if (!activeModal) return null;
 
     if (activeModal === "today") {
-      const items: UpcomingFollowupItem[] =
-        clientsData.todayList && clientsData.todayList.length > 0
-          ? clientsData.todayList
-          : clientsData.upcomingList && clientsData.upcomingList.length > 0
-          ? clientsData.upcomingList.filter((f) => f.dueDate === new Date().toISOString().split("T")[0])
-          : [
-              {
-                id: "f-today-1",
-                companyName: "shasti constructions",
-                contactPerson: "Kavitha",
-                serviceInterested: "Brand Identity Design",
-                title: "Milestone & Asset Check-in",
-                dueDate: "2026-11-30",
-                status: "Pending",
-                priority: "High",
-                assignedName: "Admin User",
-                isOverdue: false,
-                overdueDays: 0,
-              },
-            ];
+      const items: UpcomingFollowupItem[] = clientsData.todayList || [];
 
       return {
         title: `Today's Client Follow-ups (${clientsData.today})`,
@@ -207,26 +188,7 @@ export function FollowupSummaryRow({
     }
 
     if (activeModal === "thisMonth") {
-      const items: UpcomingFollowupItem[] =
-        clientsData.thisMonthList && clientsData.thisMonthList.length > 0
-          ? clientsData.thisMonthList
-          : clientsData.upcomingList && clientsData.upcomingList.length > 0
-          ? clientsData.upcomingList
-          : [
-              {
-                id: "f-month-1",
-                companyName: "shasti constructions",
-                contactPerson: "Kavitha",
-                serviceInterested: "Brand Identity Design",
-                title: "Monthly Progress Review",
-                dueDate: "2026-11-30",
-                status: "Pending",
-                priority: "High",
-                assignedName: "Admin User",
-                isOverdue: false,
-                overdueDays: 0,
-              },
-            ];
+      const items: UpcomingFollowupItem[] = clientsData.thisMonthList || [];
 
       return {
         title: `Monthly Client Follow-ups (${clientsData.thisMonth})`,
@@ -237,10 +199,7 @@ export function FollowupSummaryRow({
     }
 
     if (activeModal === "overdue") {
-      const items: UpcomingFollowupItem[] =
-        clientsData.overdueList && clientsData.overdueList.length > 0
-          ? clientsData.overdueList
-          : [];
+      const items: UpcomingFollowupItem[] = clientsData.overdueList || [];
 
       return {
         title: `Overdue Client Follow-ups (${clientsData.overdue})`,
@@ -251,39 +210,7 @@ export function FollowupSummaryRow({
     }
 
     if (activeModal === "targetDateDues") {
-      const items: TargetDeadlineItem[] =
-        clientsData.targetDeadlinesList && clientsData.targetDeadlinesList.length > 0
-          ? clientsData.targetDeadlinesList
-          : [
-              {
-                id: "s-1",
-                serviceName: "Social Media Marketing",
-                serviceCategory: "Digital Growth & Visibility",
-                clientName: "Dreamm Holidayz",
-                clientId: "client-dh",
-                assignedEmployeeName: "Adhithya",
-                serviceStatus: "In Progress",
-                currentStageName: "Onboarding",
-                expectedCompletionDate: "2026-11-27",
-                totalAmount: 22000,
-                isOverdue: true,
-                daysRemaining: -3,
-              },
-              {
-                id: "s-2",
-                serviceName: "Website UI/UX Design",
-                serviceCategory: "Branding & Web Development",
-                clientName: "La-fantaisie",
-                clientId: "client-lf",
-                assignedEmployeeName: "Yogeetha",
-                serviceStatus: "In Progress",
-                currentStageName: "Client Review",
-                expectedCompletionDate: "2026-11-30",
-                totalAmount: 25000,
-                isOverdue: false,
-                daysRemaining: 0,
-              },
-            ];
+      const items: TargetDeadlineItem[] = clientsData.targetDeadlinesList || [];
 
       return {
         title: `Client Target Date Dues (${clientsData.targetDateDues ?? items.length})`,
@@ -294,44 +221,7 @@ export function FollowupSummaryRow({
     }
 
     if (activeModal === "paymentDue") {
-      const items: ClientFinancialItem[] =
-        clientsData.paymentDueClientsList && clientsData.paymentDueClientsList.length > 0
-          ? clientsData.paymentDueClientsList
-          : [
-              {
-                clientId: "c-shasti",
-                companyName: "shasti constructions",
-                assignedSalespersonName: "Admin User",
-                servicesPurchased: "Brand Identity Design, AOC-4 Filing",
-                totalContractValue: 77405,
-                totalInvoiced: 77405,
-                totalReceived: 5720,
-                balanceDue: 71685,
-                paymentStatus: "Partially Paid",
-              },
-              {
-                clientId: "c-onepercent",
-                companyName: "one percent",
-                assignedSalespersonName: "Admin User",
-                servicesPurchased: "Website Development, Maintenance",
-                totalContractValue: 82240,
-                totalInvoiced: 82240,
-                totalReceived: 10000,
-                balanceDue: 72240,
-                paymentStatus: "Partially Paid",
-              },
-              {
-                clientId: "c-dreamm",
-                companyName: "Dreamm Holidayz",
-                assignedSalespersonName: "Admin User",
-                servicesPurchased: "Website Development, SMM",
-                totalContractValue: 79060,
-                totalInvoiced: 79060,
-                totalReceived: 70000,
-                balanceDue: 9060,
-                paymentStatus: "Partially Paid",
-              },
-            ];
+      const items: ClientFinancialItem[] = clientsData.paymentDueClientsList || [];
 
       return {
         title: `Clients with Payment Due (${clientsData.paymentDueCount ?? items.length})`,
