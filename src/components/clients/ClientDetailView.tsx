@@ -50,6 +50,7 @@ import { ClientFollowupsTab } from "@/components/followups/ClientFollowupsTab";
 import { ClientActivityTab } from "@/components/clients/ClientActivityTab";
 import { ReassignClientModal } from "@/components/clients/ReassignClientModal";
 import { ClientDetailedServiceCard } from "@/components/clients/ClientDetailedServiceCard";
+import { fetchRenewalsAction, generateRenewalInvoiceAction, RenewalItem } from "@/app/actions/renewals";
 import {
   fetchClientDetailedServicesAction,
   DetailedServiceData,
@@ -106,6 +107,18 @@ export function ClientDetailView({
   );
   const [selectedServiceId, setSelectedServiceId] = useState<string | null>(initialServiceId);
   const [highlightedServiceId, setHighlightedServiceId] = useState<string | null>(initialServiceId);
+  const [clientRenewals, setClientRenewals] = useState<RenewalItem[]>([]);
+
+  useEffect(() => {
+    let active = true;
+    fetchRenewalsAction().then((all) => {
+      if (!active) return;
+      setClientRenewals((all || []).filter((r) => r.clientId === client.id));
+    });
+    return () => {
+      active = false;
+    };
+  }, [client.id]);
   const hasScrolledToServiceRef = useRef<string | null>(null);
   const [viewMode, setViewMode] = useState<"cards" | "table">("cards");
   const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false);
@@ -720,6 +733,18 @@ export function ClientDetailView({
                         isAdmin={isAdmin}
                         onRefresh={() => loadDetailedServices(true)}
                         onPreviewInvoice={(invId) => setPreviewInvoiceId(invId)}
+                        serviceRenewals={clientRenewals.filter((r) => r.clientServiceId === service.id)}
+                        onGenerateRenewalInvoice={async (renewalId) => {
+                          const res = await generateRenewalInvoiceAction(renewalId);
+                          if (res.error) {
+                            toastError("Failed to generate invoice", res.error);
+                          } else {
+                            success("Invoice Generated", "Renewal invoice created.");
+                            const all = await fetchRenewalsAction();
+                            setClientRenewals((all || []).filter((r) => r.clientId === client.id));
+                            loadDetailedServices(true);
+                          }
+                        }}
                         onAddDocument={(svcId) => {
                           const match = detailedServices.find((s) => s.id === svcId);
                           setDeliverableModalService(match || service);

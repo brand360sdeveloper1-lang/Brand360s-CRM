@@ -94,8 +94,9 @@ export function ServiceFulfillmentTimeline({
       {/* 2. Evenly Distributed Milestone Nodes & Labels */}
       <div className="relative z-10 flex items-start justify-between w-full">
         {stages.map((stage, idx) => {
+          const isAllCompleted = completedCount === totalStages || (progressPercentage ?? 0) >= 100;
           const isReached = idx <= activeIdx;
-          const isCurrent = idx === activeIdx;
+          const isCurrent = idx === activeIdx && !isAllCompleted;
 
           return (
             <div
@@ -119,7 +120,18 @@ export function ServiceFulfillmentTimeline({
                 )}
                 title={`${stage.name} (${isReached ? (isCurrent ? "Active Milestone" : "Completed") : "Upcoming"})`}
               >
-                {isReached ? (
+                {isCurrent ? (
+                  <div
+                    className={cn(
+                      circleSize,
+                      "rounded-full flex items-center justify-center shrink-0 relative bg-white border-2 border-[#0481A2] shadow-2xs",
+                      !isSmall && "ring-4 ring-sky-100/70"
+                    )}
+                  >
+                    <span className={cn("absolute rounded-full bg-[#0481A2]/40 animate-ping", isSmall ? "w-2.5 h-2.5" : "w-3.5 h-3.5")} />
+                    <span className={cn("relative rounded-full bg-[#0481A2]", isSmall ? "w-1.5 h-1.5" : "w-2.5 h-2.5")} />
+                  </div>
+                ) : isReached ? (
                   <div
                     className={cn(
                       circleSize,

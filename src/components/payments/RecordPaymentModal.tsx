@@ -173,6 +173,24 @@ export function RecordPaymentModal({
       });
   };
 
+  // Keep auto-selected renewal/installment invoice allocation synced when payment amount changes
+  useEffect(() => {
+    if (!isOpen || !defaultInvoiceId) return;
+    const numericAmt = parseFloat(amountValue) || 0;
+    if (numericAmt <= 0) return;
+    const matched = clientInvoices.find((inv) => inv.id === defaultInvoiceId);
+    if (!matched) return;
+    const maxInvBalance = Number(matched.balanceDue) || numericAmt;
+    const nextAllocAmt = Math.min(numericAmt, maxInvBalance);
+    setAllocationLines((prev) => {
+      if (prev.length === 1 && prev[0].id === "inst-auto" && prev[0].invoiceId === defaultInvoiceId) {
+        if (Math.abs(prev[0].amount - nextAllocAmt) <= 0.009) return prev;
+        return [{ ...prev[0], amount: nextAllocAmt }];
+      }
+      return prev;
+    });
+  }, [amountValue, isOpen, defaultInvoiceId, clientInvoices]);
+
   useEffect(() => {
     if (!defaultClientId && isOpen) {
       fetchClientsAction().then((data) => setClients(data || []));

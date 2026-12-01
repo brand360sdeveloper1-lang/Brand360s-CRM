@@ -34,11 +34,15 @@ export interface RenewalItem {
   status: "Upcoming" | "Due Soon" | "Overdue" | "Renewed" | "Expired" | "Pending" | "Cancelled";
   renewalStatus: "Pending" | "Renewed" | "Cancelled";
   invoiceStatus: "Not Invoiced" | "Draft" | "Issued" | "Paid" | "Partially Paid" | "Void" | "Cancelled";
-  paymentStatus: "Unpaid" | "Partially Paid" | "Paid" | "Overdue";
+  paymentStatus: "Not Applicable" | "Unpaid" | "Partially Paid" | "Paid" | "Overdue";
   lastRenewedAt?: string | null;
   notes?: string | null;
   invoiceId?: string | null;
   invoiceNumber?: string | null;
+  parentRenewalId?: string | null;
+  nextRenewalId?: string | null;
+  isNotRenewing?: boolean;
+  notRenewingReason?: string | null;
   invoiceTotalAmount?: number;
   invoiceDetails?: {
     invoiceNumber: string;
@@ -289,14 +293,7 @@ export async function fetchRenewalsAction(): Promise<RenewalItem[]> {
         status: inv.status,
       };
     } else {
-      // Check if renewal itself is overdue
-      const targetDate = new Date(r.renewal_date || r.renewal_end_date);
-      targetDate.setHours(0, 0, 0, 0);
-      if (targetDate.getTime() < today.getTime()) {
-        paymentStatus = "Overdue";
-      } else {
-        paymentStatus = "Unpaid";
-      }
+      paymentStatus = "Not Applicable";
     }
 
     // Determine status (Upcoming, Due Soon, Overdue, Renewed, Cancelled)
@@ -577,7 +574,7 @@ export async function processServiceRenewalAction(
         client_id: client.id,
         issue_date: new Date().toISOString().split("T")[0],
         due_date: newRenewalDate,
-        status: "Unpaid",
+        status: "Issued",
         subtotal: renewalAmount,
         tax_amount: 0,
         total_amount: renewalAmount,
@@ -744,7 +741,7 @@ export async function createManualRenewalAction(
         client_id: client.id,
         issue_date: new Date().toISOString().split("T")[0],
         due_date: renewalEndDate,
-        status: "Unpaid",
+        status: "Issued",
         subtotal: renewalAmount,
         tax_amount: 0,
         total_amount: renewalAmount,
@@ -863,6 +860,28 @@ export async function completeRenewalRecordAction(renewalId: string): Promise<Re
 
   if (renewal.renewal_status === "Renewed") {
     return { error: "Renewal is already completed." };
+  }
+
+  if (renewal.renewal_status === "Cancelled") {
+    return { error: "Cancelled renewals cannot be completed." };
+  }
+
+  // Verify linked invoice is fully paid before allowing completion
+  if (renewal.invoice_id) {
+    const { data: inv } = await supabase
+      .from("invoices")
+      .select("id, total_amount, amount_paid, balance_due, status")
+      .eq("id", renewal.invoice_id)
+      .maybeSingle();
+
+    if (inv && inv.status !== "Cancelled") {
+      const outstanding = Math.max(0, Number(inv.balance_due) || 0);
+      if (outstanding > 0.009) {
+        return {
+          error: `This renewal cannot be completed. Outstanding invoice balance: ₹${outstanding.toLocaleString("en-IN")}.`,
+        };
+      }
+    }
   }
 
   const nowIso = new Date().toISOString();
@@ -1006,6 +1025,143 @@ export async function cancelRenewalRecordAction(renewalId: string): Promise<Rene
 /**
  * Generate invoice for an existing renewal record
  */
+export async function stopRenewalAction(params: {
+  renewalId: string;
+  reason?: string;
+}): Promise<RenewalActionState> {
+  if (!isSupabaseConfigured()) {
+    return { error: "Supabase is not configured." };
+  }
+
+  const supabase = await createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+
+  if (!user) {
+    return { error: "Authentication required." };
+  }
+
+  const { data: renewal, error: fetchErr } = await supabase
+    .from("renewals")
+    .select("id, renewal_status")
+    .eq("id", params.renewalId)
+    .maybeSingle();
+
+  if (fetchErr || !renewal) {
+    return { error: fetchErr?.message || "Renewal record not found." };
+  }
+
+  if (renewal.renewal_status === "Cancelled") {
+    return { error: "Cancelled renewals cannot be marked as Not Renewing." };
+  }
+
+  const { error: updateErr } = await supabase
+    .from("renewals")
+    .update({
+      is_not_renewing: true,
+      not_renewing_reason: params.reason?.trim() || null,
+      not_renewing_at: new Date().toISOString(),
+    })
+    .eq("id", params.renewalId);
+
+  if (updateErr) {
+    return { error: updateErr.message };
+  }
+
+  revalidatePath("/renewals");
+  return { success: true };
+}
+
+export async function createNextRenewalDraftAction(params: {
+  parentRenewalId: string;
+  renewalStartDate: string;
+  renewalEndDate: string;
+  renewalAmount: number;
+  salespersonId?: string | null;
+  notes?: string | null;
+}): Promise<RenewalActionState> {
+  if (!isSupabaseConfigured()) {
+    return { error: "Supabase is not configured." };
+  }
+
+  const supabase = await createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+
+  if (!user) {
+    return { error: "Authentication required." };
+  }
+
+  const { data: parent, error: parentErr } = await supabase
+    .from("renewals")
+    .select("id, client_id, client_service_id, service_name_snapshot, renewal_end_date, renewal_status, salesperson_id")
+    .eq("id", params.parentRenewalId)
+    .maybeSingle();
+
+  if (parentErr || !parent) {
+    return { error: parentErr?.message || "Parent renewal record not found." };
+  }
+
+  if (parent.renewal_status === "Cancelled") {
+    return { error: "Cancelled renewals cannot generate a next renewal cycle." };
+  }
+
+  // Prevent duplicate non-cancelled next-cycle renewals
+  const { data: existingNext } = await supabase
+    .from("renewals")
+    .select("id")
+    .eq("parent_renewal_id", params.parentRenewalId)
+    .neq("renewal_status", "Cancelled")
+    .limit(1)
+    .maybeSingle();
+
+  if (existingNext) {
+    return { error: "A next renewal cycle already exists for this completed renewal." };
+  }
+
+  const amount = Math.round((Number(params.renewalAmount) || 0) * 100) / 100;
+  if (amount <= 0) {
+    return { error: "Renewal amount must be greater than zero." };
+  }
+
+  if (!params.renewalStartDate || !params.renewalEndDate) {
+    return { error: "Start date and end date are required." };
+  }
+
+  if (params.renewalEndDate < params.renewalStartDate) {
+    return { error: "Renewal end date cannot be earlier than start date." };
+  }
+
+  const { data: inserted, error: insertErr } = await supabase
+    .from("renewals")
+    .insert({
+      client_id: parent.client_id,
+      client_service_id: parent.client_service_id,
+      service_name_snapshot: parent.service_name_snapshot || "Service Renewal",
+      parent_renewal_id: parent.id,
+      previous_expiry_date: parent.renewal_end_date,
+      renewal_start_date: params.renewalStartDate,
+      renewal_end_date: params.renewalEndDate,
+      renewal_date: params.renewalEndDate,
+      renewal_amount: amount,
+      salesperson_id: params.salespersonId || parent.salesperson_id || user.id,
+      renewal_status: "Pending",
+      notes: params.notes?.trim() || null,
+      created_by: user.id,
+    })
+    .select("id")
+    .single();
+
+  if (insertErr) {
+    return { error: insertErr.message };
+  }
+
+  revalidatePath("/renewals");
+  return { success: true };
+}
+
 export async function generateRenewalInvoiceAction(renewalId: string): Promise<RenewalActionState> {
   const supabase = await createClient();
 
@@ -1018,11 +1174,36 @@ export async function generateRenewalInvoiceAction(renewalId: string): Promise<R
     .eq("id", renewalId)
     .single();
 
-  if (rErr || !renewal) return { error: "Renewal not found." };
+  if (rErr || !renewal) return { error: rErr?.message || "Renewal not found." };
   if (renewal.invoice_id) return { error: "An invoice is already generated for this renewal." };
 
+  if (renewal.parent_renewal_id) {
+    const { data: parentRen } = await supabase
+      .from("renewals")
+      .select("id, invoice_id")
+      .eq("id", renewal.parent_renewal_id)
+      .maybeSingle();
+
+    if (parentRen?.invoice_id) {
+      const { data: parentInv } = await supabase
+        .from("invoices")
+        .select("balance_due, status")
+        .eq("id", parentRen.invoice_id)
+        .maybeSingle();
+
+      if (parentInv && parentInv.status !== "Cancelled" && (Number(parentInv.balance_due) || 0) > 0.009) {
+        return {
+          error: `Previous renewal invoice still has an outstanding balance of ₹${Number(parentInv.balance_due).toLocaleString("en-IN")}.`,
+        };
+      }
+    }
+  }
+
   const invoiceNumber = await generateNextInvoiceNumber();
-  const renewalAmount = Number(renewal.renewal_amount) || 0;
+  const renewalAmount = Math.round((Number(renewal.renewal_amount) || 0) * 100) / 100;
+  const gstRate = 18;
+  const taxAmount = Math.round(((renewalAmount * gstRate) / 100) * 100) / 100;
+  const totalAmount = Math.round((renewalAmount + taxAmount) * 100) / 100;
 
   const { data: invData, error: invErr } = await supabase
     .from("invoices")
@@ -1031,12 +1212,12 @@ export async function generateRenewalInvoiceAction(renewalId: string): Promise<R
       client_id: renewal.client_id,
       issue_date: new Date().toISOString().split("T")[0],
       due_date: renewal.renewal_end_date || renewal.renewal_date,
-      status: "Unpaid",
+      status: "Issued",
       subtotal: renewalAmount,
-      tax_amount: 0,
-      total_amount: renewalAmount,
+      tax_amount: taxAmount,
+      total_amount: totalAmount,
       amount_paid: 0,
-      balance_due: renewalAmount,
+      balance_due: totalAmount,
       notes: `Subscription Renewal for: ${renewal.service_name_snapshot}`,
     })
     .select("id")

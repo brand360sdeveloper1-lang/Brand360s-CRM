@@ -33,6 +33,7 @@ import {
 } from "lucide-react";
 import { formatINR, cn } from "@/lib/utils";
 import { DetailedServiceData } from "@/app/actions/client-detailed-services";
+import { RenewalItem } from "@/app/actions/renewals";
 import { computeServiceFulfillment } from "@/lib/services/fulfillment-workflows";
 import { ServiceFulfillmentTimeline } from "@/components/services/ServiceFulfillmentTimeline";
 import { InlineAssignEmployeeCell } from "@/components/services/InlineAssignEmployeeCell";
@@ -62,6 +63,8 @@ interface ClientDetailedServiceCardProps {
   onViewAllInvoices?: (service: DetailedServiceData) => void;
   onViewFullActivity?: (service: DetailedServiceData) => void;
   onRefresh?: () => void;
+  serviceRenewals?: RenewalItem[];
+  onGenerateRenewalInvoice?: (renewalId: string) => void;
 }
 
 export function ClientDetailedServiceCard({
@@ -83,12 +86,15 @@ export function ClientDetailedServiceCard({
   onViewAllInvoices,
   onViewFullActivity,
   onRefresh,
+  serviceRenewals = [],
+  onGenerateRenewalInvoice,
 }: ClientDetailedServiceCardProps) {
   const [isExpanded, setIsExpanded] = useState(defaultExpanded);
   const [isMenuOpen, setIsMenuOpen] = useState(false);
   const menuButtonRef = useRef<HTMLButtonElement>(null);
   const [isHistoryModalOpen, setIsHistoryModalOpen] = useState(false);
   const [isActivityModalOpen, setIsActivityModalOpen] = useState(false);
+  const [showRenewalHistory, setShowRenewalHistory] = useState(false);
   const [deletingDocId, setDeletingDocId] = useState<string | null>(null);
   const { success, error: toastError } = useToast();
 
@@ -813,6 +819,197 @@ export function ClientDetailedServiceCard({
                 </div>
               )}
             </div>
+
+            {/* Nested Renewal Cycles (Current, Next Scheduled, History) */}
+            {serviceRenewals.length > 0 && (() => {
+              const asc = [...serviceRenewals].sort((a, b) => {
+                const aDate = a.renewalStartDate || a.currentExpiryDate || "";
+                const bDate = b.renewalStartDate || b.currentExpiryDate || "";
+                return aDate.localeCompare(bDate);
+              });
+              const today = new Date().toISOString().split("T")[0];
+              const currentCycle =
+                asc.find((r) => {
+                  const s = r.renewalStartDate || "";
+                  const e = r.renewalEndDate || r.currentExpiryDate || "";
+                  return Boolean(s && e && s <= today && e >= today);
+                }) ||
+                [...asc].reverse().find((r) => (r.renewalStartDate || "") <= today) ||
+                asc[0];
+              const nextScheduled = asc.find(
+                (r) =>
+                  r.id !== currentCycle?.id &&
+                  r.renewalStatus !== "Cancelled" &&
+                  Boolean(r.renewalStartDate && r.renewalStartDate > today)
+              );
+              const historyCycles = asc
+                .filter((r) => r.id !== currentCycle?.id && r.id !== nextScheduled?.id)
+                .reverse();
+              const canGenerateNextInv = Boolean(nextScheduled && !nextScheduled.invoiceId);
+
+              return (
+                <div className="mt-4 space-y-3 border-t border-slate-100 pt-4">
+                  {currentCycle && (
+                    <div className="rounded-xl border border-emerald-200 overflow-hidden bg-white">
+                      <div className="px-3.5 py-2 bg-emerald-50/80 border-b border-emerald-200 flex items-center gap-2 text-xs font-bold text-emerald-800">
+                        <CheckCircle2 size={14} className="text-emerald-600" />
+                        <span>Current Renewal (Active Cycle)</span>
+                      </div>
+                      <div className="grid grid-cols-2 sm:grid-cols-6 gap-2 px-3.5 py-2.5 text-[11px] items-center">
+                        <div>
+                          <span className="text-slate-400 block text-[10px]">Renewal Period</span>
+                          <strong className="text-slate-800">
+                            {currentCycle.renewalStartDate || "-"} – {currentCycle.renewalEndDate || currentCycle.currentExpiryDate || "-"}
+                          </strong>
+                        </div>
+                        <div>
+                          <span className="text-slate-400 block text-[10px]">Invoice</span>
+                          {currentCycle.invoiceNumber && currentCycle.invoiceId && onPreviewInvoice ? (
+                            <button
+                              type="button"
+                              onClick={() => onPreviewInvoice(currentCycle.invoiceId!)}
+                              className="font-mono text-[#0481A2] hover:underline font-semibold cursor-pointer"
+                            >
+                              {currentCycle.invoiceNumber}
+                            </button>
+                          ) : (
+                            <span className="text-slate-500">{currentCycle.invoiceNumber || "Not Generated"}</span>
+                          )}
+                        </div>
+                        <div>
+                          <span className="text-slate-400 block text-[10px]">Invoice Amount</span>
+                          <strong className="font-mono text-slate-900">
+                            {formatINR(currentCycle.invoiceTotalAmount ?? currentCycle.renewalAmount)}
+                          </strong>
+                        </div>
+                        <div>
+                          <span className="text-slate-400 block text-[10px]">Payment Status</span>
+                          <span className="font-semibold text-slate-700">{currentCycle.paymentStatus}</span>
+                        </div>
+                        <div>
+                          <span className="text-slate-400 block text-[10px]">Renewal Status</span>
+                          <span className="font-semibold text-emerald-700">
+                            {currentCycle.renewalStatus === "Renewed" ? "Completed" : currentCycle.status}
+                          </span>
+                        </div>
+                        <div className="text-right">
+                          {currentCycle.invoiceId && onPreviewInvoice && (
+                            <button
+                              type="button"
+                              onClick={() => onPreviewInvoice(currentCycle.invoiceId!)}
+                              className="px-2.5 py-1 rounded-lg border border-slate-200 text-slate-700 hover:bg-slate-50 font-semibold cursor-pointer"
+                            >
+                              View
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                    </div>
+                  )}
+
+                  {nextScheduled && (
+                    <div className="rounded-xl border border-sky-200 overflow-hidden bg-white">
+                      <div className="px-3.5 py-2 bg-sky-50/80 border-b border-sky-200 flex items-center gap-2 text-xs font-bold text-[#243E76]">
+                        <Calendar size={14} className="text-[#0481A2]" />
+                        <span>Next Renewal (Scheduled)</span>
+                      </div>
+                      <div className="grid grid-cols-2 sm:grid-cols-6 gap-2 px-3.5 py-2.5 text-[11px] items-center">
+                        <div>
+                          <span className="text-slate-400 block text-[10px]">Renewal Period</span>
+                          <strong className="text-slate-800">
+                            {nextScheduled.renewalStartDate || "-"} – {nextScheduled.renewalEndDate || nextScheduled.currentExpiryDate || "-"}
+                          </strong>
+                        </div>
+                        <div>
+                          <span className="text-slate-400 block text-[10px]">Invoice</span>
+                          <span className="px-2 py-0.5 rounded bg-slate-100 text-slate-600 border border-slate-200 text-[10px] font-semibold">
+                            Not Generated
+                          </span>
+                        </div>
+                        <div>
+                          <span className="text-slate-400 block text-[10px]">Expected Amount</span>
+                          <strong className="font-mono text-slate-900">
+                            {formatINR(nextScheduled.renewalAmount)}
+                          </strong>
+                        </div>
+                        <div>
+                          <span className="text-slate-400 block text-[10px]">Payment Status</span>
+                          <span className="text-slate-400">—</span>
+                        </div>
+                        <div>
+                          <span className="text-slate-400 block text-[10px]">Renewal Status</span>
+                          <span className="font-semibold text-sky-700">{nextScheduled.status}</span>
+                        </div>
+                        <div className="text-right">
+                          {onGenerateRenewalInvoice && (
+                            <button
+                              type="button"
+                              disabled={!canGenerateNextInv}
+                              onClick={() => onGenerateRenewalInvoice(nextScheduled.id)}
+                              title={
+                                canGenerateNextInv
+                                  ? "Generate renewal invoice"
+                                  : `Available 15 days before ${nextScheduled.renewalStartDate}`
+                              }
+                              className="px-2.5 py-1 rounded-lg bg-[#243E76] hover:bg-[#1b2f5b] text-white font-semibold disabled:opacity-40 cursor-pointer disabled:cursor-not-allowed"
+                            >
+                              Generate Invoice
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                    </div>
+                  )}
+
+                  {historyCycles.length > 0 && (
+                    <div className="rounded-xl border border-slate-200 overflow-hidden bg-white">
+                      <button
+                        type="button"
+                        onClick={() => setShowRenewalHistory((v) => !v)}
+                        className="w-full px-3.5 py-2 bg-slate-50 flex items-center justify-between text-xs font-semibold text-slate-700 cursor-pointer"
+                      >
+                        <span>Renewal History ({historyCycles.length})</span>
+                        {showRenewalHistory ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
+                      </button>
+                      {showRenewalHistory && (
+                        <div className="overflow-x-auto">
+                          <table className="w-full text-left text-[11px] border-collapse">
+                            <thead>
+                              <tr className="bg-slate-100/80 text-slate-600 font-semibold border-y border-slate-200">
+                                <th className="py-1.5 px-3">Renewal Period</th>
+                                <th className="py-1.5 px-3">Invoice</th>
+                                <th className="py-1.5 px-3 text-right">Amount</th>
+                                <th className="py-1.5 px-3 text-center">Payment Status</th>
+                                <th className="py-1.5 px-3 text-center">Renewal Status</th>
+                              </tr>
+                            </thead>
+                            <tbody className="divide-y divide-slate-100">
+                              {historyCycles.map((h) => (
+                                <tr key={h.id}>
+                                  <td className="py-2 px-3 text-slate-700">
+                                    {h.renewalStartDate || "-"} – {h.renewalEndDate || h.currentExpiryDate || "-"}
+                                  </td>
+                                  <td className="py-2 px-3 font-mono text-slate-600">
+                                    {h.invoiceNumber || "Not Generated"}
+                                  </td>
+                                  <td className="py-2 px-3 text-right font-mono font-semibold text-slate-800">
+                                    {formatINR(h.invoiceTotalAmount ?? h.renewalAmount)}
+                                  </td>
+                                  <td className="py-2 px-3 text-center">{h.paymentStatus}</td>
+                                  <td className="py-2 px-3 text-center">
+                                    {h.renewalStatus === "Renewed" ? "Completed" : h.status}
+                                  </td>
+                                </tr>
+                              ))}
+                            </tbody>
+                          </table>
+                        </div>
+                      )}
+                    </div>
+                  )}
+                </div>
+              );
+            })()}
           </div>
         </div>
       )}

@@ -7,6 +7,7 @@ import {
   completeRenewalRecordAction,
   cancelRenewalRecordAction,
   generateRenewalInvoiceAction,
+  stopRenewalAction,
   RenewalItem,
 } from "@/app/actions/renewals";
 import { RenewalsHeader } from "@/components/renewals/RenewalsHeader";
@@ -15,6 +16,8 @@ import { RenewalFilters } from "@/components/renewals/RenewalFilters";
 import { RenewalsTable } from "@/components/renewals/RenewalsTable";
 import { RenewServiceModal } from "@/components/renewals/RenewServiceModal";
 import { CreateRenewalModal } from "@/components/renewals/CreateRenewalModal";
+import { CreateNextRenewalModal } from "@/components/renewals/CreateNextRenewalModal";
+import { RecordPaymentModal } from "@/components/payments/RecordPaymentModal";
 import { RenewalHistoryModal } from "@/components/renewals/RenewalHistoryModal";
 import { RenewalDetailsModal } from "@/components/renewals/RenewalDetailsModal";
 import { CreateFollowupModal } from "@/components/followups/CreateFollowupModal";
@@ -43,6 +46,8 @@ export default function RenewalsPage() {
   // Modals
   const [selectedRenewalForRenew, setSelectedRenewalForRenew] = useState<RenewalItem | null>(null);
   const [isCreateRenewalModalOpen, setIsCreateRenewalModalOpen] = useState(false);
+  const [nextRenewalTarget, setNextRenewalTarget] = useState<RenewalItem | null>(null);
+  const [recordPaymentTarget, setRecordPaymentTarget] = useState<RenewalItem | null>(null);
   const [historyRenewal, setHistoryRenewal] = useState<RenewalItem | null>(null);
   const [detailsRenewal, setDetailsRenewal] = useState<RenewalItem | null>(null);
   const [isFollowupModalOpen, setIsFollowupModalOpen] = useState(false);
@@ -283,6 +288,21 @@ export default function RenewalsPage() {
         onGenerateInvoice={handleGenerateInvoice}
         onPreviewInvoice={(invId) => setPreviewInvoiceId(invId)}
         onCreateRenewalClick={() => setIsCreateRenewalModalOpen(true)}
+        onCreateNextRenewal={(r) => setNextRenewalTarget(r)}
+        onRecordPayment={(r) => setRecordPaymentTarget(r)}
+        onStopRenewal={async (r) => {
+          const reason = window.prompt(
+            `Stop Renewal (Do Not Renew) for ${r.serviceName} (${r.clientName})?\nOptional reason:`
+          );
+          if (reason === null) return;
+          const res = await stopRenewalAction({ renewalId: r.id, reason });
+          if (res.error) {
+            toastError("Failed to stop renewal", res.error);
+          } else {
+            success("Marked as Not Renewing", `${r.serviceName} will not be renewed.`);
+            loadData();
+          }
+        }}
       />
 
       {/* 5. Pagination */}
@@ -313,6 +333,29 @@ export default function RenewalsPage() {
         onSuccess={() => loadData()}
         clients={modalClients.length > 0 ? modalClients : uniqueClients}
         services={modalServices.length > 0 ? modalServices : servicesForModal}
+      />
+
+      <CreateNextRenewalModal
+        isOpen={Boolean(nextRenewalTarget)}
+        onClose={() => setNextRenewalTarget(null)}
+        parentRenewal={nextRenewalTarget}
+        onSuccess={() => loadData()}
+      />
+
+      <RecordPaymentModal
+        isOpen={Boolean(recordPaymentTarget)}
+        onClose={() => setRecordPaymentTarget(null)}
+        onSuccess={() => {
+          setRecordPaymentTarget(null);
+          loadData();
+        }}
+        defaultClientId={recordPaymentTarget?.clientId}
+        defaultClientName={recordPaymentTarget?.clientName}
+        defaultInvoiceId={recordPaymentTarget?.invoiceId}
+        defaultAmount={
+          recordPaymentTarget?.invoiceDetails?.balanceDue ??
+          recordPaymentTarget?.renewalAmount
+        }
       />
 
       <RenewalHistoryModal
