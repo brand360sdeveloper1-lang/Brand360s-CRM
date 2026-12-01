@@ -15,9 +15,13 @@ import {
   UserCheck,
   FileText,
   Plus,
+  ChevronDown,
+  ChevronRight,
+  RefreshCw,
 } from "lucide-react";
 import { ClientRecord, ClientServiceItem } from "@/data/mockClients";
 import { formatINR, cn } from "@/lib/utils";
+import { fetchRenewalsAction, RenewalItem } from "@/app/actions/renewals";
 import { useState } from "react";
 import { TargetDateCell } from "@/components/services/TargetDateCell";
 import { ServiceStageModal } from "@/components/services/ServiceStageModal";
@@ -172,6 +176,33 @@ export function ClientsTable({
   onReassignClient,
   onRefresh,
 }: ClientsTableProps) {
+  const [expandedServiceCycles, setExpandedServiceCycles] = useState<Record<string, boolean>>({});
+  const [renewalsByService, setRenewalsByService] = useState<Record<string, RenewalItem[]>>({});
+
+  React.useEffect(() => {
+    let active = true;
+    fetchRenewalsAction().then((all) => {
+      if (!active || !Array.isArray(all)) return;
+      const grouped: Record<string, RenewalItem[]> = {};
+      for (const r of all) {
+        if (!r.clientServiceId) continue;
+        if (!grouped[r.clientServiceId]) grouped[r.clientServiceId] = [];
+        grouped[r.clientServiceId].push(r);
+      }
+      for (const key of Object.keys(grouped)) {
+        grouped[key].sort((a, b) =>
+          (a.renewalStartDate || a.currentExpiryDate || "").localeCompare(
+            b.renewalStartDate || b.currentExpiryDate || ""
+          )
+        );
+      }
+      setRenewalsByService(grouped);
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
+
   const [stageModalServiceId, setStageModalServiceId] = useState<string | null>(null);
   const [assignModalClient, setAssignModalClient] = useState<{ id: string; name: string } | null>(null);
   const [createInvoiceService, setCreateInvoiceService] = useState<{
@@ -578,14 +609,37 @@ export function ClientsTable({
                                         service.service_status === "In Progress" ||
                                         service.service_status === "Processing";
 
+                                      const serviceCycles = service.id ? renewalsByService[service.id] || [] : [];
+                                      const isCyclesExpanded = Boolean(service.id && expandedServiceCycles[service.id]);
+
                                       return (
+                                        <React.Fragment key={service.id || sIdx}>
                                         <tr
-                                          key={service.id || sIdx}
                                           className="hover:bg-slate-50/60 transition-colors"
                                         >
                                           {/* SERVICE: Minimal icon + Name & Category with Direct Link */}
                                           <td className="py-2.5 px-3.5 align-middle">
-                                            <div className="flex items-center gap-2.5">
+                                            <div className="flex items-center gap-2">
+                                              {serviceCycles.length > 0 && service.id && (
+                                                <button
+                                                  type="button"
+                                                  onClick={(e) => {
+                                                    e.stopPropagation();
+                                                    setExpandedServiceCycles((prev) => ({
+                                                      ...prev,
+                                                      [service.id]: !prev[service.id],
+                                                    }));
+                                                  }}
+                                                  className="p-0.5 rounded hover:bg-slate-200 text-slate-500 cursor-pointer shrink-0"
+                                                  title={`Toggle Renewal Cycles (${serviceCycles.length})`}
+                                                >
+                                                  {isCyclesExpanded ? (
+                                                    <ChevronDown size={13} />
+                                                  ) : (
+                                                    <ChevronRight size={13} />
+                                                  )}
+                                                </button>
+                                              )}
                                               <div className="w-7 h-7 rounded-lg bg-sky-50 text-[#0481A2] flex items-center justify-center shrink-0">
                                                 <FileText size={14} />
                                               </div>
@@ -777,6 +831,97 @@ export function ClientsTable({
                                             />
                                           </td>
                                         </tr>
+                                        {isCyclesExpanded && serviceCycles.length > 0 && (
+                                          <tr className="bg-slate-50/40">
+                                            <td colSpan={8} className="px-6 py-2.5">
+                                              <div className="rounded-xl border border-slate-200 bg-white overflow-hidden">
+                                                <div className="px-3 py-1.5 bg-[#EAF3FF] border-b border-slate-200 flex items-center gap-1.5 text-[11px] font-bold text-[#243E76]">
+                                                  <RefreshCw size={12} className="text-[#0481A2]" />
+                                                  <span>Renewal Cycles ({serviceCycles.length})</span>
+                                                </div>
+                                                <div className="overflow-x-auto">
+                                                  <table className="w-full text-left text-[11px] border-collapse">
+                                                    <thead>
+                                                      <tr className="bg-[#EAF3FF]/60 text-[#243E76] font-semibold border-b border-slate-200">
+                                                        <th className="py-1.5 px-3 whitespace-nowrap">Cycle</th>
+                                                        <th className="py-1.5 px-3 whitespace-nowrap">Renewal Period</th>
+                                                        <th className="py-1.5 px-3 whitespace-nowrap">Invoice</th>
+                                                        <th className="py-1.5 px-3 text-right whitespace-nowrap">Amount</th>
+                                                        <th className="py-1.5 px-3 text-center whitespace-nowrap">Payment Status</th>
+                                                        <th className="py-1.5 px-3 text-center whitespace-nowrap">Renewal Status</th>
+                                                        <th className="py-1.5 px-3 text-right whitespace-nowrap">Actions</th>
+                                                      </tr>
+                                                    </thead>
+                                                    <tbody className="divide-y divide-slate-100">
+                                                      {serviceCycles.map((cyc, cIdx) => {
+                                                        const today = new Date().toISOString().split("T")[0];
+                                                        const isFuture = Boolean(
+                                                          cyc.renewalStartDate && cyc.renewalStartDate > today
+                                                        );
+                                                        return (
+                                                          <tr key={cyc.id} className="hover:bg-slate-50/60">
+                                                            <td className="py-2 px-3 font-semibold text-slate-800 whitespace-nowrap">
+                                                              <span>Cycle {cIdx + 1}</span>
+                                                              {isFuture && (
+                                                                <span className="ml-1.5 px-1.5 py-0.5 rounded bg-sky-50 text-[#0481A2] border border-sky-200 text-[9px] font-bold">
+                                                                  Next / Scheduled
+                                                                </span>
+                                                              )}
+                                                            </td>
+                                                            <td className="py-2 px-3 text-slate-700 whitespace-nowrap">
+                                                              {cyc.renewalStartDate || "-"} – {cyc.renewalEndDate || cyc.currentExpiryDate || "-"}
+                                                            </td>
+                                                            <td className="py-2 px-3 font-mono whitespace-nowrap">
+                                                              {cyc.invoiceNumber ? (
+                                                                <Link
+                                                                  href={`/clients/${client.id}?tab=invoices`}
+                                                                  className="text-[#0481A2] hover:underline"
+                                                                >
+                                                                  {cyc.invoiceNumber}
+                                                                </Link>
+                                                              ) : (
+                                                                <span className="px-2 py-0.5 rounded bg-slate-100 text-slate-600 border border-slate-200 text-[10px] font-sans font-semibold">
+                                                                  Not Generated
+                                                                </span>
+                                                              )}
+                                                            </td>
+                                                            <td className="py-2 px-3 text-right font-mono font-semibold text-slate-800 whitespace-nowrap">
+                                                              {formatINR(cyc.invoiceTotalAmount ?? cyc.renewalAmount)}
+                                                              {!cyc.invoiceId && (
+                                                                <span className="block text-[9px] text-slate-400 font-sans font-normal">
+                                                                  (Expected)
+                                                                </span>
+                                                              )}
+                                                            </td>
+                                                            <td className="py-2 px-3 text-center whitespace-nowrap">
+                                                              <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-slate-100 text-slate-600 border border-slate-200">
+                                                                {cyc.paymentStatus}
+                                                              </span>
+                                                            </td>
+                                                            <td className="py-2 px-3 text-center whitespace-nowrap">
+                                                              <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-sky-50 text-sky-700 border border-sky-200">
+                                                                {cyc.renewalStatus === "Renewed" ? "Completed" : cyc.status}
+                                                              </span>
+                                                            </td>
+                                                            <td className="py-2 px-3 text-right whitespace-nowrap">
+                                                              <Link
+                                                                href={`/clients/${client.id}?tab=services&serviceId=${service.id}`}
+                                                                className="px-2 py-0.5 rounded border border-slate-200 text-slate-600 hover:bg-slate-100"
+                                                              >
+                                                                View
+                                                              </Link>
+                                                            </td>
+                                                          </tr>
+                                                        );
+                                                      })}
+                                                    </tbody>
+                                                  </table>
+                                                </div>
+                                              </div>
+                                            </td>
+                                          </tr>
+                                        )}
+                                        </React.Fragment>
                                       );
                                     })}
                                   </tbody>
