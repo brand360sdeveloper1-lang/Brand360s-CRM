@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { 
   BarChart as RechartsBarChart, 
   Bar, 
@@ -39,12 +39,16 @@ interface SalesServiceAnalyticsCardProps {
 
 export function SalesServiceAnalyticsCard({
   serviceStatuses = [],
-  totalServices = 10,
+  totalServices = 0,
   revenueData = [],
   selectedPeriod = "This Month",
   onPeriodChange,
 }: SalesServiceAnalyticsCardProps) {
   const [activePeriod, setActivePeriod] = useState(selectedPeriod);
+
+  useEffect(() => {
+    setActivePeriod(selectedPeriod);
+  }, [selectedPeriod]);
 
   // Period switch handler
   const handlePeriodClick = (p: string) => {
@@ -52,26 +56,13 @@ export function SalesServiceAnalyticsCard({
     if (onPeriodChange) onPeriodChange(p);
   };
 
-  // Default service breakdown matching real CRM services
-  const defaultServices: ServiceStatusItem[] = serviceStatuses.length > 0 ? serviceStatuses : [
-    { name: "Completed", count: 1, pct: "10.0%", color: "#10B981" },
-    { name: "Processing", count: 4, pct: "40.0%", color: "#0284C7" },
-    { name: "Documents Pending", count: 5, pct: "50.0%", color: "#F59E0B" },
-    { name: "Waiting for Approval", count: 0, pct: "0.0%", color: "#8B5CF6" },
-    { name: "On Hold", count: 0, pct: "0.0%", color: "#94A3B8" },
-    { name: "Cancelled", count: 0, pct: "0.0%", color: "#EF4444" },
-  ];
+  // Real service status distribution (zeroed when empty)
+  const defaultServices: ServiceStatusItem[] = serviceStatuses;
 
   const total = defaultServices.reduce((sum, d) => sum + d.count, 0) || totalServices;
 
-  // Real interval data or November weekly timeline
-  const chartData: RevenueIntervalItem[] = revenueData.length > 0 ? revenueData : [
-    { interval: "1 - 7 Nov", invoiced: 0, received: 0 },
-    { interval: "8 - 14 Nov", invoiced: 0, received: 0 },
-    { interval: "15 - 21 Nov", invoiced: 234565, received: 128100 },
-    { interval: "22 - 28 Nov", invoiced: 86740, received: 25000 },
-    { interval: "29 - 30 Nov", invoiced: 0, received: 5720 },
-  ];
+  // Real interval revenue data
+  const chartData: RevenueIntervalItem[] = revenueData;
 
   const formatYAxis = (value: number) => {
     if (value === 0) return "₹0";

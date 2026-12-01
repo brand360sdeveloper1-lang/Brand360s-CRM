@@ -19,9 +19,9 @@ interface TasksAlertsProps {
 
 export function TasksAlerts({ 
   overdueCount = 0,
-  followupsTodayCount = 1,
-  renewalsDueCount = 1,
-  servicesPendingDocsCount = 5,
+  followupsTodayCount = 0,
+  renewalsDueCount = 0,
+  servicesPendingDocsCount = 0,
 }: TasksAlertsProps) {
   const alerts = [
     {

@@ -8,16 +8,31 @@ import {
 } from "@/app/actions/reports";
 import { ReportsHeader } from "@/components/reports/ReportsHeader";
 import { ReportsAnalyticsOverview } from "@/components/reports/ReportsAnalyticsOverview";
-import { ReportsContentTabs } from "@/components/reports/ReportsContentTabs";
+import { ReportsContentTabs, ReportSubTab } from "@/components/reports/ReportsContentTabs";
 import { ReportsBottomSections } from "@/components/reports/ReportsBottomSections";
-import { ShieldAlert, Loader2 } from "lucide-react";
+import {
+  ShieldAlert,
+  Loader2,
+  Wallet,
+  Users,
+  Award,
+  Layers,
+  Calendar,
+} from "lucide-react";
 import { useToast } from "@/components/common/ToastProvider";
 
 export default function ReportsPage() {
   const [reportData, setReportData] = useState<ComprehensiveReportData | null>(null);
   const [isLoading, setIsLoading] = useState(true);
+  const [activeTab, setActiveTab] = useState<"overview" | ReportSubTab>("overview");
   const [dateRange, setDateRange] = useState<
-    "last-30-days" | "this-month" | "last-month" | "last-3-months" | "last-6-months" | "this-year" | "all"
+    | "last-30-days"
+    | "this-month"
+    | "last-month"
+    | "last-3-months"
+    | "last-6-months"
+    | "this-year"
+    | "all"
   >("last-30-days");
   const [selectedSalesperson, setSelectedSalesperson] = useState<string>("all");
 
@@ -42,7 +57,6 @@ export default function ReportsPage() {
   const handleExportCsv = () => {
     if (!reportData) return;
 
-    // Helper for safe CSV quoting
     const escapeCsv = (val: string | number | undefined | null) => {
       if (val === undefined || val === null) return '""';
       const str = String(val).replace(/"/g, '""');
@@ -52,22 +66,26 @@ export default function ReportsPage() {
     const csvLines: string[] = [];
 
     // 1. KPI Summary
+    const selectedRepName =
+      reportData.salespeopleList.find((sp) => sp.id === selectedSalesperson)?.name ||
+      selectedSalesperson;
     csvLines.push("BRAND360s CRM - COMPREHENSIVE BUSINESS REPORT");
     csvLines.push(`Generated:,"${new Date().toLocaleString()}"`);
     csvLines.push(`Reporting Period:,"${dateRange}"`);
-    csvLines.push(`User Role:,"${reportData.currentUserRole === "admin" ? "Administrator" : "Employee"}"`);
+    csvLines.push(`Salesperson Filter:,"${selectedRepName}"`);
     csvLines.push("");
     csvLines.push("=== EXECUTIVE KPI SUMMARY ===");
     csvLines.push("Metric,Value");
-    csvLines.push(`Total Amount,${reportData.kpis.totalAmount}`);
-    csvLines.push(`Payment Received,${reportData.kpis.paymentsReceived}`);
-    csvLines.push(`Payment Due,${reportData.kpis.paymentDue}`);
-    csvLines.push(`Total Invoiced,${reportData.kpis.totalInvoiced}`);
+    csvLines.push(`Revenue Collected,${reportData.overviewKpis.revenueCollected}`);
+    csvLines.push(`Outstanding Dues,${reportData.overviewKpis.outstandingDues}`);
+    csvLines.push(`Total Invoiced,${reportData.overviewKpis.totalInvoiced}`);
     csvLines.push(`Total Clients,${reportData.kpis.totalClients}`);
-    csvLines.push(`Active Services,${reportData.kpis.activeServices}`);
+    csvLines.push(`New Clients (Period),${reportData.overviewKpis.newClients}`);
+    csvLines.push(`Active Services,${reportData.overviewKpis.activeServices}`);
     csvLines.push(`Completed Services,${reportData.kpis.completedServices}`);
-    csvLines.push(`Total Follow-ups,${reportData.kpis.totalFollowups}`);
-    csvLines.push(`Collection Rate (%),${reportData.kpis.collectionRate}%`);
+    csvLines.push(`Renewals Due Soon / Overdue,${reportData.overviewKpis.renewalsDue}`);
+    csvLines.push(`Pending Renewals Total,${reportData.overviewKpis.pendingRenewalsCount}`);
+    csvLines.push(`Collection Rate (%),${reportData.overviewKpis.collectionRate}%`);
     csvLines.push("");
 
     // 2. Monthly Financial Breakdown
@@ -86,21 +104,22 @@ export default function ReportsPage() {
     });
     csvLines.push("");
 
-    // 3. Employee Performance
-    csvLines.push("=== EMPLOYEE SALES & COLLECTION PERFORMANCE ===");
-    csvLines.push("Employee Name,System Role,Email,Clients Managed,Total Revenue (₹),Collected (₹),Pending Due (₹),Follow-ups,Collection Efficiency (%)");
+    // 3. Salesperson Performance
+    csvLines.push("=== SALESPERSON PERFORMANCE ===");
+    csvLines.push(
+      "Salesperson,Prospects Handled,Follow-ups Logged,Converted Clients,Invoiced (₹),Revenue Collected (₹),Pending Due (₹),Conversion Rate (%)"
+    );
     reportData.salespersonPerformance.forEach((sp) => {
       csvLines.push(
         [
           escapeCsv(sp.name),
-          escapeCsv(sp.role),
-          escapeCsv(sp.email),
-          escapeCsv(sp.clientsAssigned),
+          escapeCsv(sp.prospectsHandled),
+          escapeCsv(sp.followupsCount),
+          escapeCsv(sp.convertedClients),
           escapeCsv(sp.totalRevenue),
           escapeCsv(sp.collectedRevenue),
           escapeCsv(sp.pendingReceivables),
-          escapeCsv(sp.followupsCount),
-          escapeCsv(`${sp.collectionEfficiency}%`),
+          escapeCsv(`${sp.conversionRate}%`),
         ].join(",")
       );
     });
@@ -127,13 +146,16 @@ export default function ReportsPage() {
 
     // 5. Client Directory Ledger
     csvLines.push("=== CLIENT DIRECTORY & FINANCIAL ACCOUNTS ===");
-    csvLines.push("Company Name,Client Code,Assigned Executive,Total Invoiced (₹),Total Received (₹),Balance Due (₹),Services Active,Status,Account Created");
+    csvLines.push(
+      "Company Name,Client Code,Assigned Representative,Contract Value (₹),Total Invoiced (₹),Total Received (₹),Balance Due (₹),Services Count,Status,Account Created"
+    );
     (reportData.clientList || []).forEach((c) => {
       csvLines.push(
         [
           escapeCsv(c.companyName),
           escapeCsv(c.clientCode || "—"),
           escapeCsv(c.assignedRep),
+          escapeCsv(c.contractValue),
           escapeCsv(c.totalInvoiced),
           escapeCsv(c.totalReceived),
           escapeCsv(c.balanceDue),
@@ -145,7 +167,25 @@ export default function ReportsPage() {
     });
     csvLines.push("");
 
-    // 6. Follow-ups Channel Distribution
+    // 6. Renewals Schedule
+    csvLines.push("=== SERVICE RENEWALS ===");
+    csvLines.push("Client,Service,Renewal Date,Amount (₹),Cycle Status,Renewal Status,Payment Status");
+    (reportData.renewalList || []).forEach((r) => {
+      csvLines.push(
+        [
+          escapeCsv(r.companyName),
+          escapeCsv(r.serviceName),
+          escapeCsv(r.renewalDate),
+          escapeCsv(r.renewalAmount),
+          escapeCsv(r.status),
+          escapeCsv(r.renewalStatus),
+          escapeCsv(r.paymentStatus),
+        ].join(",")
+      );
+    });
+    csvLines.push("");
+
+    // 7. Follow-ups Channel Distribution
     if (reportData.followupReport) {
       csvLines.push("=== FOLLOW-UP & COMMUNICATION CHANNELS ===");
       csvLines.push("Channel / Activity Type,Tasks Tracked,Share of Pipeline (%)");
@@ -158,7 +198,6 @@ export default function ReportsPage() {
           ].join(",")
         );
       });
-      csvLines.push("");
     }
 
     const csvContent = "data:text/csv;charset=utf-8," + csvLines.join("\n");
@@ -183,7 +222,7 @@ export default function ReportsPage() {
     );
   }
 
-  // 2. Strict permission check: only CEO and Yogeetha can view reports
+  // 2. Strict permission check: only CEO can view reports
   if (reportData && !reportData.isAuthorized) {
     return (
       <div className="min-h-[70vh] flex items-center justify-center p-4">
@@ -195,7 +234,7 @@ export default function ReportsPage() {
             Access Restricted
           </h2>
           <p className="text-sm text-slate-500 mb-6 leading-relaxed">
-            The Reports &amp; Analytics module is restricted to authorized accounts (CEO &amp; Yogeetha) only. You do not have permission to access company report analytics.
+            The Reports &amp; Analytics module is restricted to the CEO only. You do not have permission to access company report analytics.
           </p>
           <Link
             href="/dashboard"
@@ -208,9 +247,18 @@ export default function ReportsPage() {
     );
   }
 
+  const tabs: { key: "overview" | ReportSubTab; label: string; icon: any }[] = [
+    { key: "overview", label: "Overview", icon: null },
+    { key: "financial", label: "Financial", icon: Wallet },
+    { key: "clients", label: "Clients", icon: Users },
+    { key: "sales-team", label: "Sales Team", icon: Award },
+    { key: "services-renewals", label: "Services & Renewals", icon: Layers },
+    { key: "followups", label: "Follow-ups", icon: Calendar },
+  ];
+
   return (
-    <div className="space-y-6">
-      {/* 1. Header with Filters (Date Range, Salesperson, and Export) matching Mockup 1 */}
+    <div className="space-y-5">
+      {/* 1. Header with Filters (Date Range, Salesperson, and Export) */}
       <ReportsHeader
         onRefresh={loadData}
         isLoading={isLoading}
@@ -220,36 +268,79 @@ export default function ReportsPage() {
         selectedSalesperson={selectedSalesperson}
         onSalespersonChange={(val) => setSelectedSalesperson(val)}
         salespeopleList={reportData?.salespeopleList || []}
-        userRole={reportData?.currentUserRole === "admin" ? "Administrator" : "Employee"}
+        userRole="Administrator"
       />
 
-      {/* 2. Top Analytics: 4 KPI Cards with Sparklines + Revenue Overview & Invoice Status Donut Chart */}
-      {reportData && (
+      {/* 2. Top Segmented Pill Navigation Bar matching uploaded image */}
+      <div className="bg-white border border-slate-200/90 rounded-2xl p-1.5 shadow-2xs inline-flex flex-wrap items-center gap-1">
+        {tabs.map((tab) => {
+          const Icon = tab.icon;
+          const isActive = activeTab === tab.key;
+          return (
+            <button
+              key={tab.key}
+              type="button"
+              onClick={() => setActiveTab(tab.key)}
+              className={`inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-semibold transition-all cursor-pointer ${
+                isActive
+                  ? "bg-[#0481A2] text-white shadow-2xs"
+                  : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"
+              }`}
+            >
+              {Icon && <Icon size={14} />}
+              <span>{tab.label}</span>
+            </button>
+          );
+        })}
+      </div>
+
+      {/* 3. Main Content Area based on activeTab */}
+      {reportData && activeTab === "overview" && (
         <ReportsAnalyticsOverview
           overviewKpis={reportData.overviewKpis}
           revenuePoints={reportData.revenueOverviewPoints}
           invoiceStatus={reportData.invoiceStatus}
+          salespersonPerformance={reportData.salespersonPerformance}
+          conversionFunnel={reportData.conversionFunnel}
+          onViewFullSalesReport={() => setActiveTab("sales-team")}
         />
       )}
 
-      {/* 3. Categorized Reports Tabs & Detailed Ledgers */}
-      {reportData && (
+      {reportData && activeTab !== "overview" && (
         <ReportsContentTabs
+          activeTab={activeTab}
           monthlyRevenue={reportData.monthlyRevenue}
+          sixMonthTrend={reportData.sixMonthTrend}
+          invoiceStatus={reportData.invoiceStatus}
+          overviewKpis={reportData.overviewKpis}
+          conversionFunnel={reportData.conversionFunnel}
+          prospectStatusBreakdown={reportData.prospectStatusBreakdown}
           salespersonPerformance={reportData.salespersonPerformance}
           serviceBreakdown={reportData.serviceBreakdown}
+          serviceList={reportData.serviceList}
+          serviceStatusTrend={reportData.serviceStatusTrend}
+          serviceStatusSummary={reportData.serviceStatusSummary}
           clientGrowth={reportData.clientGrowth}
           clientList={reportData.clientList}
+          paymentList={reportData.paymentList}
+          invoiceList={reportData.invoiceList}
+          renewalList={reportData.renewalList}
+          clientFollowupsList={reportData.clientFollowupsList}
           followupReport={reportData.followupReport}
           dateRange={dateRange}
         />
       )}
 
-      {/* 4. Bottom Analytics: Salesperson Performance, Recent Report Activity & Records Downloads */}
-      {reportData && (
+      {/* 4. Preserved Downloading Monthly Reports Section (Overview Tab) */}
+      {reportData && activeTab === "overview" && (
         <ReportsBottomSections
-          salespersonPerformance={reportData.salespersonPerformance}
           clientList={reportData.clientList}
+          paymentList={reportData.paymentList}
+          invoiceList={reportData.invoiceList}
+          renewalList={reportData.renewalList}
+          serviceList={reportData.serviceList}
+          clientFollowupsList={reportData.clientFollowupsList}
+          leadFollowupsList={reportData.leadFollowupsList}
           monthlyRevenue={reportData.monthlyRevenue}
           followupReport={reportData.followupReport}
         />
