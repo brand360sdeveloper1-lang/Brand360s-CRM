@@ -122,9 +122,30 @@ export const PrintableInvoiceDocument = forwardRef<HTMLDivElement, PrintableInvo
           </div>
 
           <div className="text-right shrink-0">
-            <span className="inline-block px-3 py-1 bg-[#243E76] text-white font-bold text-xs tracking-widest uppercase rounded">
-              TAX INVOICE
-            </span>
+            {forPdf ? (
+              <div className="inline-block">
+                <svg width="114" height="26" viewBox="0 0 114 26" xmlns="http://www.w3.org/2000/svg">
+                  <rect width="114" height="26" rx="4" fill="#243E76" />
+                  <text
+                    x="57"
+                    y="13.5"
+                    fill="#FFFFFF"
+                    fontSize="11.5"
+                    fontWeight="700"
+                    letterSpacing="1.6"
+                    textAnchor="middle"
+                    dominantBaseline="central"
+                    fontFamily="Nunito, system-ui, -apple-system, sans-serif"
+                  >
+                    TAX INVOICE
+                  </text>
+                </svg>
+              </div>
+            ) : (
+              <span className="inline-block px-3 py-1 bg-[#243E76] text-white font-bold text-xs tracking-widest uppercase rounded">
+                TAX INVOICE
+              </span>
+            )}
             <p className="font-mono text-sm font-bold text-slate-900 mt-1.5">
               {invoice.invoiceNumber || invoice.invoice_number}
             </p>
@@ -196,15 +217,15 @@ export const PrintableInvoiceDocument = forwardRef<HTMLDivElement, PrintableInvo
           <table className="w-full text-left text-xs border-collapse">
             <thead>
               <tr className="bg-[#243E76] text-white font-semibold text-[11px]">
-                <th className="py-2 px-2.5 w-7">#</th>
-                <th className="py-2 px-2.5">Service Deliverable / Description</th>
-                <th className="py-2 px-2 text-center w-10">Qty</th>
-                <th className="py-2 px-2.5 text-right w-24">Unit Price</th>
-                <th className="py-2 px-2 text-right w-16 whitespace-nowrap">Tax Rate</th>
-                <th className="py-2 px-2.5 text-right w-24">Total (₹)</th>
+                <th className={`${forPdf ? "pt-[7px] pb-[10px]" : "py-2"} px-2.5 w-7`}>#</th>
+                <th className={`${forPdf ? "pt-[7px] pb-[10px]" : "py-2"} px-2.5`}>Service Deliverable / Description</th>
+                <th className={`${forPdf ? "pt-[7px] pb-[10px]" : "py-2"} px-2 text-center w-10`}>Qty</th>
+                <th className={`${forPdf ? "pt-[7px] pb-[10px]" : "py-2"} px-2.5 text-right w-24`}>Unit Price</th>
+                <th className={`${forPdf ? "pt-[7px] pb-[10px]" : "py-2"} px-2 text-right w-16 whitespace-nowrap`}>Tax Rate</th>
+                <th className={`${forPdf ? "pt-[7px] pb-[10px]" : "py-2"} px-2.5 text-right w-24`}>Total (₹)</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-200 bg-white">
+            <tbody className="bg-white">
               {items.length === 0 ? (
                 <tr>
                   <td colSpan={6} className="py-5 text-center text-slate-400">
@@ -223,7 +244,7 @@ export const PrintableInvoiceDocument = forwardRef<HTMLDivElement, PrintableInvo
                       : getServiceDeliverables(it.description);
                   return (
                     <React.Fragment key={it.id || idx}>
-                      <tr className="align-top pdf-avoid-break">
+                      <tr className={`align-top pdf-avoid-break ${idx > 0 ? "border-t border-slate-200" : ""}`}>
                         <td className="py-2 px-2.5 text-slate-500 font-number">{idx + 1}</td>
                         <td className="py-2 px-2.5">
                           <div className="font-semibold text-slate-900">{it.description}</div>
@@ -241,44 +262,51 @@ export const PrintableInvoiceDocument = forwardRef<HTMLDivElement, PrintableInvo
                       </tr>
                       {(deliverables.length > 0 ||
                         (!forPdf && canEditDeliverables && onEditDeliverables && it.id && !isGovernmentFee)) && (
-                        <tr className="pdf-avoid-break border-t-0">
-                          <td colSpan={6} className={forPdf ? "px-2.5 pb-2 pt-0" : "px-3 pb-3 pt-0"}>
+                        <tr className="pdf-avoid-break">
+                          <td colSpan={6} className={forPdf ? "px-2.5 pb-2.5 pt-0.5" : "px-3 pb-3 pt-0.5"}>
                             {deliverables.length > 0 && (
                               <div
                                 className={`rounded-md border border-slate-200 bg-slate-50/80 w-full ${
-                                  forPdf ? "p-2" : "p-2.5"
+                                  forPdf ? "p-2.5" : "p-2.5"
                                 }`}
                               >
-                                <div className="text-[9.5px] font-bold uppercase tracking-wider text-[#243E76] mb-1">
+                                <div className="text-[9.5px] font-bold uppercase tracking-wider text-[#243E76] mb-1.5">
                                   Deliverables Included
                                 </div>
                                 <ul
                                   className={
                                     forPdf
-                                      ? "grid grid-cols-2 gap-x-4 gap-y-0.5 text-[10px] text-slate-700 font-normal leading-snug"
+                                      ? "grid grid-cols-2 gap-x-5 gap-y-1 text-[10.5px] text-slate-700 font-normal"
                                       : "grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-x-4 gap-y-1 text-[11px] text-slate-600 font-normal"
                                   }
                                 >
                                   {deliverables.map((d: string, dIdx: number) => (
-                                    <li key={dIdx} className="flex items-start gap-1.5 min-w-0">
-                                      <span className="inline-flex items-center justify-center w-2.5 h-2.5 rounded-full bg-[#0481A2]/15 text-[#0481A2] shrink-0 mt-[2px]">
-                                        <svg
-                                          width="7"
-                                          height="7"
-                                          viewBox="0 0 12 12"
-                                          fill="none"
-                                          xmlns="http://www.w3.org/2000/svg"
-                                        >
-                                          <path
-                                            d="M2.5 6.2L4.9 8.6L9.5 3.5"
-                                            stroke="#0481A2"
-                                            strokeWidth="2"
-                                            strokeLinecap="round"
-                                            strokeLinejoin="round"
-                                          />
-                                        </svg>
-                                      </span>
-                                      <span className="break-words">{d}</span>
+                                    <li key={dIdx} className="flex items-start gap-2 min-w-0">
+                                      <svg
+                                        width="13"
+                                        height="13"
+                                        viewBox="0 0 16 16"
+                                        fill="none"
+                                        xmlns="http://www.w3.org/2000/svg"
+                                        className="shrink-0 mt-[2.5px]"
+                                      >
+                                        <circle
+                                          cx="8"
+                                          cy="8"
+                                          r="7.5"
+                                          fill="#E6F5F9"
+                                          stroke="#0481A2"
+                                          strokeWidth="1"
+                                        />
+                                        <path
+                                          d="M4.8 8.3L7.0 10.5L11.4 5.6"
+                                          stroke="#0481A2"
+                                          strokeWidth="1.9"
+                                          strokeLinecap="round"
+                                          strokeLinejoin="round"
+                                        />
+                                      </svg>
+                                      <span className="break-words leading-[16px]">{d}</span>
                                     </li>
                                   ))}
                                 </ul>
@@ -412,7 +440,9 @@ export const PrintableInvoiceDocument = forwardRef<HTMLDivElement, PrintableInvo
             </div>
 
             <div
-              className={`flex justify-between items-center py-1.5 px-2.5 rounded text-xs font-bold ${
+              className={`flex justify-between items-center px-2.5 rounded text-xs font-bold ${
+                forPdf ? "pt-[5px] pb-[8px]" : "py-1.5"
+              } ${
                 balanceDue > 0
                   ? "bg-rose-50 text-rose-700 border border-rose-200"
                   : "bg-emerald-50 text-emerald-700 border border-emerald-200"
@@ -481,6 +511,7 @@ export const PrintableInvoiceDocument = forwardRef<HTMLDivElement, PrintableInvo
                             </td>
                             <td className="py-1.5 px-2 text-center">
                               <span
+                                style={forPdf ? { paddingTop: "2px", paddingBottom: "4px", lineHeight: 1.1 } : undefined}
                                 className={`inline-block px-1.5 py-0.5 rounded text-[9px] font-semibold border ${
                                   pay.status === "Verified"
                                     ? "bg-emerald-50 text-emerald-700 border-emerald-200"

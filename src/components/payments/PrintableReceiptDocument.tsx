@@ -202,10 +202,10 @@ export const PrintableReceiptDocument = forwardRef<HTMLDivElement, PrintableRece
               <table className="w-full text-left border-collapse text-xs">
                 <thead>
                   <tr className="bg-[#243E76] text-white text-[11px] font-semibold">
-                    <th className="py-2.5 px-3.5">Description</th>
-                    <th className="py-2.5 px-3 text-center w-16">Qty</th>
-                    <th className="py-2.5 px-3 text-right w-28">Unit Price (₹)</th>
-                    <th className="py-2.5 px-3.5 text-right w-28">Amount (₹)</th>
+                    <th className={`${forPdf ? "pt-[8px] pb-[11px]" : "py-2.5"} px-3.5`}>Description</th>
+                    <th className={`${forPdf ? "pt-[8px] pb-[11px]" : "py-2.5"} px-3 text-center w-16`}>Qty</th>
+                    <th className={`${forPdf ? "pt-[8px] pb-[11px]" : "py-2.5"} px-3 text-right w-28`}>Unit Price (₹)</th>
+                    <th className={`${forPdf ? "pt-[8px] pb-[11px]" : "py-2.5"} px-3.5 text-right w-28`}>Amount (₹)</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100 text-slate-700">
@@ -238,35 +238,39 @@ export const PrintableReceiptDocument = forwardRef<HTMLDivElement, PrintableRece
                 {receipt.invoice && (
                   <>
                     <div className="flex justify-between items-center px-3.5 py-2">
-                      <span className="text-slate-600 w-3/4">
+                      <span className="text-slate-600 flex-1 pr-3 min-w-0">
                         Total Invoice Amount ({receipt.invoice.invoiceNumber})
                       </span>
-                      <span className="font-mono font-semibold text-slate-900 w-1/4 text-right font-number">
+                      <span className="font-mono font-semibold text-slate-900 shrink-0 text-right font-number whitespace-nowrap">
                         {formatINR(receipt.invoice.totalAmount)}
                       </span>
                     </div>
                     <div className="flex justify-between items-center px-3.5 py-2">
-                      <span className="text-slate-600 w-3/4">Previously Paid</span>
-                      <span className="font-mono text-slate-700 w-1/4 text-right font-number">
+                      <span className="text-slate-600 flex-1 pr-3 min-w-0">Previously Paid</span>
+                      <span className="font-mono text-slate-700 shrink-0 text-right font-number whitespace-nowrap">
                         {formatINR(Math.max(0, receipt.invoice.amountPaid - receipt.amountReceived))}
                       </span>
                     </div>
                     <div className="flex justify-between items-center px-3.5 py-2">
-                      <span className="text-slate-600 w-3/4">Current Payment Received</span>
-                      <span className="font-mono font-semibold text-emerald-700 w-1/4 text-right font-number">
+                      <span className="text-slate-600 flex-1 pr-3 min-w-0">Current Payment Received</span>
+                      <span className="font-mono font-semibold text-emerald-700 shrink-0 text-right font-number whitespace-nowrap">
                         {formatINR(receipt.amountReceived)}
                       </span>
                     </div>
                     <div className="flex justify-between items-center px-3.5 py-2">
-                      <span className="font-semibold text-slate-800 w-3/4">Total Paid on Invoice</span>
-                      <span className="font-mono font-bold text-emerald-700 w-1/4 text-right font-number">
+                      <span className="font-semibold text-slate-800 flex-1 pr-3 min-w-0">Total Paid on Invoice</span>
+                      <span className="font-mono font-bold text-emerald-700 shrink-0 text-right font-number whitespace-nowrap">
                         {formatINR(receipt.invoice.amountPaid)}
                       </span>
                     </div>
-                    <div className="flex justify-between items-center px-3.5 py-2 bg-rose-50/40">
-                      <span className="font-bold text-slate-800 w-3/4">Remaining Balance Due</span>
+                    <div
+                      className={`flex justify-between items-center px-3.5 py-2 ${
+                        receipt.invoice.balanceDue > 0 ? "bg-rose-50/40" : "bg-emerald-50/50"
+                      }`}
+                    >
+                      <span className="font-bold text-slate-800 flex-1 pr-3 min-w-0">Remaining Balance Due</span>
                       <span
-                        className={`font-mono font-bold w-1/4 text-right font-number ${
+                        className={`font-mono font-bold shrink-0 text-right font-number whitespace-nowrap ${
                           receipt.invoice.balanceDue > 0 ? "text-rose-600" : "text-emerald-700"
                         }`}
                       >
@@ -276,14 +280,18 @@ export const PrintableReceiptDocument = forwardRef<HTMLDivElement, PrintableRece
                   </>
                 )}
                 <div className="flex justify-between items-center px-3.5 py-2 bg-slate-50/70">
-                  <span className="text-slate-600 w-3/4">Subtotal</span>
-                  <span className="font-mono font-semibold text-slate-800 w-1/4 text-right font-number">
+                  <span className="text-slate-600 flex-1 pr-3 min-w-0">Subtotal</span>
+                  <span className="font-mono font-semibold text-slate-800 shrink-0 text-right font-number whitespace-nowrap">
                     {formatINR(receipt.amountReceived)}
                   </span>
                 </div>
-                <div className="flex justify-between items-center px-3.5 py-2.5 bg-[#243E76] text-white font-bold">
-                  <span className="w-3/4">TOTAL RECEIVED</span>
-                  <span className="font-mono w-1/4 text-right font-number">
+                <div
+                  className={`flex justify-between items-center px-3.5 bg-[#243E76] text-white font-bold ${
+                    forPdf ? "pt-[8px] pb-[11px]" : "py-2.5"
+                  }`}
+                >
+                  <span className="flex-1 pr-3 min-w-0">TOTAL RECEIVED</span>
+                  <span className="font-mono shrink-0 text-right font-number whitespace-nowrap">
                     {formatINR(receipt.amountReceived)}
                   </span>
                 </div>
