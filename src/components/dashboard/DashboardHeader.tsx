@@ -12,7 +12,7 @@ interface DashboardHeaderProps {
   isLoading?: boolean;
 }
 
-export function DashboardHeader({ 
+export function DashboardHeader({
   userName = "CEO",
   userRole = "Administrator",
   selectedPeriod = "This Month",
@@ -23,10 +23,10 @@ export function DashboardHeader({
     <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-1">
       <div>
         <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-[#0F172A] flex items-center gap-2">
-          Good Morning, {userName} 👋
+          Welcome, {userName} 👋
         </h1>
         <p className="text-xs sm:text-sm text-[#64748B] mt-1 font-sans">
-          {userRole === "Administrator" 
+          {userRole === "Administrator"
             ? "Here's what's happening across all BRAND 360s clients today."
             : "Here's your personal client portfolio, tasks, and follow-ups."}
         </p>
@@ -37,7 +37,7 @@ export function DashboardHeader({
         <div className="relative">
           <div className="flex items-center pl-3.5 pr-8 py-2.5 text-xs sm:text-sm bg-white border border-[#E2E8F0] rounded-xl focus-within:border-[#243E76] font-semibold text-slate-700 shadow-2xs cursor-pointer hover:border-slate-300 transition-colors">
             <Calendar size={15} className="text-slate-500 mr-2 shrink-0" />
-            <select 
+            <select
               value={selectedPeriod}
               onChange={(e) => onPeriodChange?.(e.target.value as DashboardPeriod)}
               disabled={isLoading}
