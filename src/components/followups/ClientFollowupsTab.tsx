@@ -313,7 +313,7 @@ export function ClientFollowupsTab({
 
       {/* Timeline List (Newest Activity First) */}
       {!errorMessage && (
-        <div className="relative pl-6 sm:pl-8 space-y-4 before:absolute before:left-3 sm:before:left-4 before:top-3 before:bottom-3 before:w-0.5 before:bg-slate-200">
+        <div>
           {isLoading ? (
             <div className="py-12 text-center text-slate-400">
               <div className="flex items-center justify-center gap-2">
@@ -334,42 +334,47 @@ export function ClientFollowupsTab({
               </p>
             </div>
           ) : (
-            filteredFollowups.map((f) => {
+            filteredFollowups.map((f, idx) => {
               const isCompleted = f.status === "Completed";
               const isCancelled = f.status === "Cancelled";
               const isOverdue = f.isOverdue;
+              const isLast = idx === filteredFollowups.length - 1;
 
               return (
-                <div key={f.id} className="relative group">
-                  {/* Timeline Node Dot */}
-                  <div
-                    className={`absolute -left-6 sm:-left-8 top-3 w-5 h-5 rounded-full border-2 border-white flex items-center justify-center shadow-xs transition-transform group-hover:scale-110 ${
-                      isCompleted
-                        ? "bg-emerald-600 text-white"
-                        : isOverdue
-                        ? "bg-rose-600 text-white"
-                        : "bg-[#0481A2] text-white"
-                    }`}
-                  >
-                    {isCompleted ? (
-                      <Check size={11} strokeWidth={3} />
-                    ) : isOverdue ? (
-                      <AlertTriangle size={10} />
-                    ) : (
-                      <Clock size={10} />
-                    )}
+                <div key={f.id} className="flex items-stretch gap-3 group">
+                  {/* Centered Timeline Rail */}
+                  <div className="flex flex-col items-center w-6 shrink-0">
+                    <div
+                      className={`mt-3 w-5 h-5 rounded-full border-2 border-white flex items-center justify-center shadow-xs transition-transform group-hover:scale-110 shrink-0 ${
+                        isCompleted
+                          ? "bg-emerald-600 text-white"
+                          : isOverdue
+                          ? "bg-rose-600 text-white"
+                          : "bg-[#0481A2] text-white"
+                      }`}
+                    >
+                      {isCompleted ? (
+                        <Check size={11} strokeWidth={3} />
+                      ) : isOverdue ? (
+                        <AlertTriangle size={10} />
+                      ) : (
+                        <Clock size={10} />
+                      )}
+                    </div>
+                    {!isLast && <div className="w-[2px] flex-1 bg-slate-200 my-1" />}
                   </div>
 
                   {/* Activity Card */}
-                  <div
-                    className={`bg-white border rounded-xl p-3.5 sm:p-4 shadow-2xs transition-all hover:shadow-xs ${
-                      isCompleted
-                        ? "border-emerald-200/70 bg-gradient-to-r from-emerald-50/15 to-transparent"
-                        : isOverdue
-                        ? "border-rose-200 bg-rose-50/15"
-                        : "border-slate-200"
-                    }`}
-                  >
+                  <div className={`flex-1 min-w-0 ${!isLast ? "pb-4" : ""}`}>
+                    <div
+                      className={`bg-white border rounded-xl p-3.5 sm:p-4 shadow-2xs transition-all hover:shadow-xs ${
+                        isCompleted
+                          ? "border-emerald-200/70 bg-gradient-to-r from-emerald-50/15 to-transparent"
+                          : isOverdue
+                          ? "border-rose-200 bg-rose-50/15"
+                          : "border-slate-200"
+                      }`}
+                    >
                     {/* Header Row */}
                     <div className="flex flex-wrap items-start justify-between gap-2">
                       <div className="space-y-1">
@@ -532,6 +537,7 @@ export function ClientFollowupsTab({
                         )}
                       </div>
                     )}
+                    </div>
                   </div>
                 </div>
               );

@@ -92,60 +92,68 @@ export function ClientActivityTab({ clientId }: ClientActivityTabProps) {
           No recorded activity events for this client yet. Actions like edits, reassignments, and archiving will be logged here automatically.
         </div>
       ) : (
-        <div className="relative pl-6 space-y-4 before:absolute before:left-2 before:top-2 before:bottom-2 before:w-0.5 before:bg-slate-200">
-          {activities.map((item) => (
-            <div key={item.id} className="relative">
-              <span className="absolute -left-6 top-1 w-2.5 h-2.5 rounded-full bg-[#0481A2] border-2 border-white ring-2 ring-slate-100" />
-              <div className="bg-white border border-slate-200 rounded-xl p-3.5 shadow-2xs space-y-1.5 text-xs">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div className="flex items-center gap-2">
-                    <span
-                      className={`px-2 py-0.5 rounded text-[10px] font-bold border uppercase tracking-wider ${getActionBadge(
-                        item.action
-                      )}`}
-                    >
-                      {item.action}
-                    </span>
-                    <span className="font-semibold text-slate-800">
-                      {item.entityName || "Client Record"}
-                    </span>
-                  </div>
-                  <span className="text-[11px] text-slate-400 flex items-center gap-1 font-mono">
-                    <Calendar size={11} />
-                    {item.createdAt}
-                  </span>
+        <div>
+          {activities.map((item, idx) => {
+            const isLast = idx === activities.length - 1;
+            return (
+              <div key={item.id} className="flex items-stretch gap-3">
+                <div className="flex flex-col items-center w-4 shrink-0">
+                  <span className="mt-2.5 w-2.5 h-2.5 rounded-full bg-[#0481A2] border-2 border-white ring-2 ring-slate-100 shrink-0" />
+                  {!isLast && <div className="w-[2px] flex-1 bg-slate-200 my-1" />}
                 </div>
+                <div className={`flex-1 min-w-0 ${!isLast ? "pb-4" : ""}`}>
+                  <div className="bg-white border border-slate-200 rounded-xl p-3.5 shadow-2xs space-y-1.5 text-xs">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex items-center gap-2">
+                        <span
+                          className={`px-2 py-0.5 rounded text-[10px] font-bold border uppercase tracking-wider ${getActionBadge(
+                            item.action
+                          )}`}
+                        >
+                          {item.action}
+                        </span>
+                        <span className="font-semibold text-slate-800">
+                          {item.entityName || "Client Record"}
+                        </span>
+                      </div>
+                      <span className="text-[11px] text-slate-400 flex items-center gap-1 font-mono">
+                        <Calendar size={11} />
+                        {item.createdAt}
+                      </span>
+                    </div>
 
-                <div className="flex items-center gap-2 text-[11px] text-slate-500">
-                  <User size={12} className="text-slate-400" />
-                  <span>
-                    Initiated by: <strong className="text-slate-700">{item.actorName}</strong>
-                    {item.actorRole && ` (${item.actorRole})`}
-                  </span>
-                </div>
+                    <div className="flex items-center gap-2 text-[11px] text-slate-500">
+                      <User size={12} className="text-slate-400" />
+                      <span>
+                        Initiated by: <strong className="text-slate-700">{item.actorName}</strong>
+                        {item.actorRole && ` (${item.actorRole})`}
+                      </span>
+                    </div>
 
-                {item.details && Object.keys(item.details).length > 0 && (
-                  <div className="mt-2 pt-2 border-t border-slate-100 text-[11px] text-slate-600 font-mono bg-slate-50 p-2 rounded-lg">
-                    {item.details.reason && (
-                      <p className="font-sans text-slate-700 mb-1">
-                        <strong>Reason:</strong> {item.details.reason}
-                      </p>
-                    )}
-                    {item.details.new_salesperson_name && (
-                      <p className="font-sans text-slate-700">
-                        <strong>Reassigned To:</strong> {item.details.new_salesperson_name}
-                      </p>
-                    )}
-                    {item.details.deleted_by_name && (
-                      <p className="font-sans text-slate-700">
-                        <strong>Deleted By:</strong> {item.details.deleted_by_name}
-                      </p>
+                    {item.details && Object.keys(item.details).length > 0 && (
+                      <div className="mt-2 pt-2 border-t border-slate-100 text-[11px] text-slate-600 font-mono bg-slate-50 p-2 rounded-lg">
+                        {item.details.reason && (
+                          <p className="font-sans text-slate-700 mb-1">
+                            <strong>Reason:</strong> {item.details.reason}
+                          </p>
+                        )}
+                        {item.details.new_salesperson_name && (
+                          <p className="font-sans text-slate-700">
+                            <strong>Reassigned To:</strong> {item.details.new_salesperson_name}
+                          </p>
+                        )}
+                        {item.details.deleted_by_name && (
+                          <p className="font-sans text-slate-700">
+                            <strong>Deleted By:</strong> {item.details.deleted_by_name}
+                          </p>
+                        )}
+                      </div>
                     )}
                   </div>
-                )}
+                </div>
               </div>
-            </div>
-          ))}
+            );
+          })}
         </div>
       )}
     </div>

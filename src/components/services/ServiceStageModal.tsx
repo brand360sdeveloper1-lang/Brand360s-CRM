@@ -471,38 +471,53 @@ export function ServiceStageModal({
                 {(!data?.history || data.history.length === 0) ? (
                   <p className="text-xs text-slate-400 py-6 text-center">No stage transitions logged yet.</p>
                 ) : (
-                  <div className="relative pl-6 space-y-4 before:absolute before:left-2 before:top-2 before:bottom-2 before:w-[2px] before:bg-slate-200">
-                    {data.history.map((h) => (
-                      <div key={h.id} className="relative text-xs flex items-start gap-3">
-                        <div className={cn(
-                          "absolute -left-6 top-1 w-3 h-3 rounded-full ring-4 ring-white",
-                          h.action_type === "COMPLETE" ? "bg-emerald-500" : h.action_type === "REVERT" ? "bg-amber-500" : "bg-[#0481A2]"
-                        )} />
-                        <div className="flex-1 bg-slate-50/80 border border-slate-200/80 p-3 rounded-xl space-y-1">
-                          <div className="flex items-center justify-between gap-2">
-                            <span className="font-bold text-slate-900">
-                              {h.previous_stage ? `${h.previous_stage} → ${h.new_stage}` : h.new_stage}
-                            </span>
-                            <span className="text-[10px] text-slate-400 font-sans font-number">
-                              {new Date(h.created_at).toLocaleString("en-IN", {
-                                day: "2-digit",
-                                month: "short",
-                                hour: "2-digit",
-                                minute: "2-digit",
-                              })}
-                            </span>
+                  <div>
+                    {data.history.map((h, idx) => {
+                      const isLast = idx === data.history.length - 1;
+                      return (
+                        <div key={h.id} className="flex items-stretch gap-3 text-xs">
+                          <div className="flex flex-col items-center w-4 shrink-0">
+                            <div
+                              className={cn(
+                                "mt-2 w-3 h-3 rounded-full ring-4 ring-white shrink-0",
+                                h.action_type === "COMPLETE"
+                                  ? "bg-emerald-500"
+                                  : h.action_type === "REVERT"
+                                    ? "bg-amber-500"
+                                    : "bg-[#0481A2]"
+                              )}
+                            />
+                            {!isLast && <div className="w-[2px] flex-1 bg-slate-200 my-1" />}
                           </div>
-                          <p className="text-slate-600 text-[11px]">
-                            Action: <strong className="font-semibold text-slate-800">{h.action_type}</strong> • By: <span className="text-slate-700">{h.updater_name}</span>
-                          </p>
-                          {h.notes && (
-                            <p className="text-slate-600 italic text-[11px] pt-1 border-t border-slate-200/60">
-                              "{h.notes}"
-                            </p>
-                          )}
+                          <div className={`flex-1 min-w-0 ${!isLast ? "pb-4" : ""}`}>
+                            <div className="bg-slate-50/80 border border-slate-200/80 p-3 rounded-xl space-y-1">
+                              <div className="flex items-center justify-between gap-2">
+                                <span className="font-bold text-slate-900">
+                                  {h.previous_stage ? `${h.previous_stage} → ${h.new_stage}` : h.new_stage}
+                                </span>
+                                <span className="text-[10px] text-slate-400 font-sans font-number">
+                                  {new Date(h.created_at).toLocaleString("en-IN", {
+                                    day: "2-digit",
+                                    month: "short",
+                                    hour: "2-digit",
+                                    minute: "2-digit",
+                                  })}
+                                </span>
+                              </div>
+                              <p className="text-slate-600 text-[11px]">
+                                Action: <strong className="font-semibold text-slate-800">{h.action_type}</strong> • By:{" "}
+                                <span className="text-slate-700">{h.updater_name}</span>
+                              </p>
+                              {h.notes && (
+                                <p className="text-slate-600 italic text-[11px] pt-1 border-t border-slate-200/60">
+                                  "{h.notes}"
+                                </p>
+                              )}
+                            </div>
+                          </div>
                         </div>
-                      </div>
-                    ))}
+                      );
+                    })}
                   </div>
                 )}
               </div>
