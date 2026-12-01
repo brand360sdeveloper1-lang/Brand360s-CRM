@@ -731,7 +731,9 @@ export async function createInstallmentAction(
       .eq("client_id", clientId)
       .neq("status", "Cancelled");
 
-    if (clientServiceId) {
+    if (clientServiceId && invoiceId) {
+      existingQuery = existingQuery.or(`client_service_id.eq.${clientServiceId},invoice_id.eq.${invoiceId}`);
+    } else if (clientServiceId) {
       existingQuery = existingQuery.eq("client_service_id", clientServiceId);
     } else {
       existingQuery = existingQuery.eq("invoice_id", invoiceId);
@@ -747,6 +749,33 @@ export async function createInstallmentAction(
       0
     );
     const maxInvoiceTotal = Number(invoice.total_amount) || 0;
+
+    // Verify actual non-reversed, valid payments allocated to this invoice
+    const { data: allocRows } = await supabase
+      .from("invoice_payment_allocations")
+      .select("allocated_amount, payment:payments!payment_id(status)")
+      .eq("invoice_id", invoiceId);
+
+    const validStatuses = new Set(["verified", "completed", "received", "approved"]);
+    const verifiedPaid = (allocRows || []).reduce((sum: number, row: any) => {
+      const p = Array.isArray(row.payment) ? row.payment[0] : row.payment;
+      const st = String(p?.status || "").trim().toLowerCase();
+      if (!validStatuses.has(st)) return sum;
+      return sum + (Number(row.allocated_amount) || 0);
+    }, 0);
+
+    const outstandingBalance = Math.max(0, Math.round((maxInvoiceTotal - verifiedPaid) * 100) / 100);
+    if (maxInvoiceTotal > 0 && outstandingBalance <= 0.009) {
+      return {
+        error: "This service is already fully paid. No additional installments can be created.",
+      };
+    }
+
+    if (amount > outstandingBalance + 0.01) {
+      return {
+        error: `Installment amount (₹${amount.toLocaleString("en-IN")}) cannot exceed the outstanding balance (₹${outstandingBalance.toLocaleString("en-IN")}).`,
+      };
+    }
 
     if (existingTotal + amount > maxInvoiceTotal + 0.01) {
       const remaining = Math.max(0, maxInvoiceTotal - existingTotal);
