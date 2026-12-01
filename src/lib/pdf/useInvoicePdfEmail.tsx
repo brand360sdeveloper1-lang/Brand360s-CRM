@@ -155,11 +155,12 @@ export function useInvoicePdfEmail() {
       ? createPortal(
           <div
             aria-hidden="true"
+            data-pdf-capture-host="true"
             style={{
               position: "fixed",
               left: "-12000px",
               top: 0,
-              width: "780px",
+              width: "794px",
               backgroundColor: "#ffffff",
               opacity: 1,
               pointerEvents: "none",
@@ -170,6 +171,7 @@ export function useInvoicePdfEmail() {
               ref={offscreenRef}
               invoice={captureJob.invoice}
               settings={captureJob.settings}
+              forPdf={true}
               canEditDeliverables={false}
             />
           </div>,

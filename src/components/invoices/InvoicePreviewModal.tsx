@@ -16,7 +16,7 @@ import {
 import { getCurrentUserProfileAction } from "@/app/actions/profile";
 import { fetchCrmSettingsAction } from "@/app/actions/settings";
 import { PrintableInvoiceDocument, DEFAULT_INVOICE_SETTINGS } from "@/components/invoices/PrintableInvoiceDocument";
-import { captureElementToPdfBase64 } from "@/lib/pdf/capture-pdf";
+import { captureElementToPdfBase64, downloadElementAsPdf } from "@/lib/pdf/capture-pdf";
 
 interface InvoicePreviewModalProps {
   isOpen: boolean;
@@ -36,6 +36,7 @@ export function InvoicePreviewModal({
   onSuccess,
 }: InvoicePreviewModalProps) {
   const printRef = useRef<HTMLDivElement>(null);
+  const pdfRef = useRef<HTMLDivElement>(null);
   const [invoice, setInvoice] = useState<any>(initialInvoice || null);
   const [settings, setSettings] = useState<any>(initialSettings || null);
   const [isLoading, setIsLoading] = useState(false);
@@ -328,22 +329,14 @@ export function InvoicePreviewModal({
   };
 
   const handleDownloadPDF = async () => {
-    if (!printRef.current) return;
+    const target = pdfRef.current || printRef.current;
+    if (!target) return;
     setIsDownloading(true);
-    console.log("[InvoicePreviewModal] Starting PDF rendering for invoice:", invoice?.invoiceNumber || invoice?.invoice_number);
+    const invNum = invoice?.invoiceNumber || invoice?.invoice_number || "Tax-Invoice";
+    console.log("[InvoicePreviewModal] Starting crisp A4 PDF rendering for invoice:", invNum);
 
     try {
-      // Dynamic import of html2pdf.js for client-side execution
-      const html2pdf = (await import("html2pdf.js")).default;
-      const opt = {
-        margin: [10, 10, 10, 10] as [number, number, number, number],
-        filename: `${invoice?.invoiceNumber || invoice?.invoice_number || "Invoice"}.pdf`,
-        image: { type: "jpeg" as const, quality: 0.98 },
-        html2canvas: { scale: 2, useCORS: true },
-        jsPDF: { unit: "mm", format: "a4", orientation: "portrait" as const },
-      };
-
-      await html2pdf().from(printRef.current).set(opt).save();
+      await downloadElementAsPdf(target, `${invNum}.pdf`);
       console.log("[InvoicePreviewModal] PDF rendering & download completed successfully.");
       success("PDF generated", "Invoice downloaded successfully.");
     } catch (err: any) {
@@ -355,11 +348,12 @@ export function InvoicePreviewModal({
   };
 
   const handleSendEmail = async () => {
-    if (!invoice?.id || !printRef.current) return;
+    const target = pdfRef.current || printRef.current;
+    if (!invoice?.id || !target) return;
     setIsSendingEmail(true);
     try {
       const invNum = invoice?.invoiceNumber || invoice?.invoice_number || "Tax-Invoice";
-      const pdfAttachment = await captureElementToPdfBase64(printRef.current, `${invNum}.pdf`);
+      const pdfAttachment = await captureElementToPdfBase64(target, `${invNum}.pdf`);
       const res = await sendInvoiceEmailAction(
         invoice.id,
         customEmail.trim() || undefined,
@@ -816,6 +810,29 @@ export function InvoicePreviewModal({
           </div>
         </div>
       )}
+      {/* Dedicated crisp A4 offscreen host for identical Download PDF & Email PDF */}
+      <div
+        aria-hidden="true"
+        data-pdf-capture-host="true"
+        style={{
+          position: "fixed",
+          left: "-12000px",
+          top: 0,
+          width: "794px",
+          backgroundColor: "#ffffff",
+          opacity: 1,
+          pointerEvents: "none",
+          zIndex: -1,
+        }}
+      >
+        <PrintableInvoiceDocument
+          ref={pdfRef}
+          invoice={invoice}
+          settings={settingsData}
+          forPdf={true}
+          canEditDeliverables={false}
+        />
+      </div>
     </div>
   );
 }

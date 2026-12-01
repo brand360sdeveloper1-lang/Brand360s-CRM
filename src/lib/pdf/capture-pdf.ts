@@ -1,10 +1,17 @@
 "use client";
 
 /**
- * Wait for all <img> elements inside an HTML container to finish loading
- * so logos, trust QR badges, and stamps render reliably in captured PDFs.
+ * Wait for webfonts and all <img> elements inside an HTML container to finish
+ * loading & decoding so logos, trust QR badges, stamps, and typography render sharply.
  */
-export async function waitForElementImages(container: HTMLElement, timeoutMs = 4000): Promise<void> {
+export async function waitForPdfAssets(container: HTMLElement, timeoutMs = 6000): Promise<void> {
+  if (typeof document !== "undefined" && (document as any).fonts?.ready) {
+    await Promise.race([
+      (document as any).fonts.ready.catch(() => {}),
+      new Promise<void>((resolve) => setTimeout(resolve, 2500)),
+    ]);
+  }
+
   const images = Array.from(container.querySelectorAll("img"));
   if (images.length === 0) return;
 
@@ -13,14 +20,22 @@ export async function waitForElementImages(container: HTMLElement, timeoutMs = 4
       images.map(
         (img) =>
           new Promise<void>((resolve) => {
-            if (img.complete && img.naturalWidth > 0) {
-              resolve();
+            const finish = () => {
+              if (typeof img.decode === "function") {
+                img.decode().catch(() => {}).finally(resolve);
+              } else {
+                resolve();
+              }
+            };
+
+            if (img.complete) {
+              finish();
               return;
             }
             const done = () => {
               img.removeEventListener("load", done);
               img.removeEventListener("error", done);
-              resolve();
+              finish();
             };
             img.addEventListener("load", done);
             img.addEventListener("error", done);
@@ -31,26 +46,52 @@ export async function waitForElementImages(container: HTMLElement, timeoutMs = 4
   ]);
 }
 
+function buildHtml2PdfOptions(filename: string) {
+  return {
+    margin: [8, 6, 8, 6] as [number, number, number, number],
+    filename,
+    image: { type: "png" as const, quality: 1.0 },
+    pagebreak: {
+      mode: ["avoid-all", "css", "legacy"] as const,
+      avoid: [".pdf-avoid-break", "tr", "img"],
+    },
+    html2canvas: {
+      scale: 2.5,
+      useCORS: true,
+      allowTaint: false,
+      backgroundColor: "#ffffff",
+      scrollX: 0,
+      scrollY: 0,
+      windowWidth: 1024,
+      logging: false,
+      onclone: (_clonedDoc: Document, clonedEl: HTMLElement) => {
+        const host = clonedEl.closest("[data-pdf-capture-host]") as HTMLElement | null;
+        if (host) {
+          host.style.position = "static";
+          host.style.left = "0";
+          host.style.top = "0";
+          host.style.transform = "none";
+          host.style.margin = "0";
+        }
+      },
+    },
+    jsPDF: { unit: "mm", format: "a4", orientation: "portrait" as const, compress: true },
+  };
+}
+
 /**
- * Render a DOM element into a base64-encoded PDF using html2pdf.js
- * matching the exact Download PDF output.
+ * Render a DOM element into a sharp, lossless A4 base64-encoded PDF for email attachment.
  */
 export async function captureElementToPdfBase64(
   element: HTMLElement,
   filename: string
 ): Promise<{ filename: string; contentBase64: string }> {
-  await waitForElementImages(element);
+  await waitForPdfAssets(element);
 
   const html2pdf = (await import("html2pdf.js")).default;
-  const opt = {
-    margin: [10, 10, 10, 10] as [number, number, number, number],
-    filename,
-    image: { type: "jpeg" as const, quality: 0.98 },
-    html2canvas: { scale: 2, useCORS: true },
-    jsPDF: { unit: "mm", format: "a4", orientation: "portrait" as const },
-  };
+  const opt = buildHtml2PdfOptions(filename);
 
-  const dataUri: string = await html2pdf().from(element).set(opt).outputPdf("datauristring");
+  const dataUri: string = await html2pdf().from(element).set(opt as any).outputPdf("datauristring");
   const base64Marker = "base64,";
   const idx = dataUri.indexOf(base64Marker);
   const contentBase64 = idx >= 0 ? dataUri.slice(idx + base64Marker.length) : dataUri;
@@ -60,4 +101,16 @@ export async function captureElementToPdfBase64(
   }
 
   return { filename, contentBase64 };
+}
+
+/**
+ * Render and immediately download a DOM element as a crisp A4 PDF file.
+ */
+export async function downloadElementAsPdf(element: HTMLElement, filename: string): Promise<void> {
+  await waitForPdfAssets(element);
+
+  const html2pdf = (await import("html2pdf.js")).default;
+  const opt = buildHtml2PdfOptions(filename);
+
+  await html2pdf().from(element).set(opt as any).save();
 }

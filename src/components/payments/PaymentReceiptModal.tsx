@@ -6,20 +6,14 @@ import {
   Printer,
   Mail,
   X,
-  CheckCircle2,
-  Building,
   AlertCircle,
   Receipt as ReceiptIcon,
   Loader2,
-  Calendar,
-  CreditCard,
-  FileText,
-  Clock,
   RotateCcw,
   MessageSquare,
   Send,
 } from "lucide-react";
-import { formatINR, numberToWordsINR } from "@/lib/utils";
+import { formatINR } from "@/lib/utils";
 import { useToast } from "@/components/common/ToastProvider";
 import {
   fetchPaymentReceiptDetailsAction,
@@ -28,8 +22,8 @@ import {
   PaymentReceiptDetails,
 } from "@/app/actions/receipts";
 import { fetchCrmSettingsAction } from "@/app/actions/settings";
-import { captureElementToPdfBase64 } from "@/lib/pdf/capture-pdf";
-import { BRAND_LOGO_BASE64 } from "@/lib/brandLogoBase64";
+import { captureElementToPdfBase64, downloadElementAsPdf } from "@/lib/pdf/capture-pdf";
+import { PrintableReceiptDocument } from "@/components/payments/PrintableReceiptDocument";
 
 interface PaymentReceiptModalProps {
   isOpen: boolean;
@@ -47,6 +41,7 @@ export function PaymentReceiptModal({
   onSuccess,
 }: PaymentReceiptModalProps) {
   const printRef = useRef<HTMLDivElement>(null);
+  const pdfRef = useRef<HTMLDivElement>(null);
   const [receipt, setReceipt] = useState<PaymentReceiptDetails | null>(null);
   const [settings, setSettings] = useState<any>(null);
   const [isLoading, setIsLoading] = useState(false);
@@ -115,20 +110,13 @@ export function PaymentReceiptModal({
   };
 
   const handleDownloadPDF = async () => {
-    if (!printRef.current || !receipt) return;
+    const target = pdfRef.current || printRef.current;
+    if (!target || !receipt) return;
     setIsDownloading(true);
 
     try {
-      const html2pdf = (await import("html2pdf.js")).default;
-      const opt = {
-        margin: [10, 10, 10, 10] as [number, number, number, number],
-        filename: `${receipt.receiptNumber || "Payment-Receipt"}.pdf`,
-        image: { type: "jpeg" as const, quality: 0.98 },
-        html2canvas: { scale: 2, useCORS: true },
-        jsPDF: { unit: "mm", format: "a4", orientation: "portrait" as const },
-      };
-
-      await html2pdf().from(printRef.current).set(opt).save();
+      const recNum = receipt.receiptNumber || "Payment-Receipt";
+      await downloadElementAsPdf(target, `${recNum}.pdf`);
       success("PDF generated", "Payment receipt downloaded successfully.");
     } catch (err: any) {
       console.error("Receipt PDF rendering error:", err);
@@ -161,12 +149,13 @@ export function PaymentReceiptModal({
   };
 
   const handleSendEmail = async () => {
-    if (!receipt?.id || !printRef.current) return;
+    const target = pdfRef.current || printRef.current;
+    if (!receipt?.id || !target) return;
     setIsSendingEmail(true);
 
     try {
       const recNum = receipt.receiptNumber || "Payment-Receipt";
-      const pdfAttachment = await captureElementToPdfBase64(printRef.current, `${recNum}.pdf`);
+      const pdfAttachment = await captureElementToPdfBase64(target, `${recNum}.pdf`);
       const res = await sendReceiptEmailAction(
         receipt.id,
         customEmail.trim() || undefined,
@@ -223,16 +212,6 @@ export function PaymentReceiptModal({
       : `https://api.whatsapp.com/send?text=${encodeURIComponent(msg)}`;
     window.open(url, "_blank", "noopener,noreferrer");
   };
-
-  const company = {
-    name: settings?.company_name || "BRAND 360S PRIVATE LIMITED",
-    address: settings?.company_address || "2nd Floor, Innovation Hub, Madurai Main Road, Sivaganga, TN - 630561",
-    gstin: settings?.gstin || "33AAAAA0000A1Z5",
-    pan: settings?.pan || "AAAAA0000A",
-    authorizedSignatory: settings?.authorized_signatory || "Managing Director",
-  };
-
-  const amountInWords = receipt ? numberToWordsINR(receipt.amountReceived) : "";
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-900/60 backdrop-blur-xs animate-in fade-in duration-200">
@@ -392,267 +371,30 @@ export function PaymentReceiptModal({
               </button>
             </div>
           ) : receipt ? (
-            /* Printable A4 Container */
-            <div
-              ref={printRef}
-              className="bg-white rounded-2xl shadow-sm border border-slate-200/90 w-full max-w-2xl text-slate-800 font-sans relative flex flex-col justify-between h-auto self-start"
-            >
-              <div>
-                {/* 1. Curved #243E76 Brand Header */}
-                <div className="relative bg-[#243E76] text-white px-7 pt-6 pb-10 rounded-t-2xl overflow-hidden">
-                  <div className="flex justify-between items-start relative z-10">
-                    <div>
-                      <img
-                        src="/brand360s-darkmodelogo.svg"
-                        alt="BRAND 360s"
-                        className="h-10 sm:h-11 w-auto object-contain"
-                      />
-                    </div>
-                    <div className="text-right">
-                      <h2 className="text-2xl sm:text-3xl font-black tracking-wide uppercase">
-                        RECEIPT
-                      </h2>
-                      <p className="text-xs text-sky-100 font-mono mt-1">
-                        Receipt No: <strong className="text-white">{receipt.receiptNumber}</strong>
-                      </p>
-                    </div>
-                  </div>
-                  <svg
-                    viewBox="0 0 1440 90"
-                    className="absolute bottom-0 left-0 w-full h-7 text-white fill-current pointer-events-none"
-                    preserveAspectRatio="none"
-                  >
-                    <path d="M0,32 C360,95 1080,-10 1440,48 L1440,90 L0,90 Z" />
-                  </svg>
-                </div>
-
-                <div className="px-7 pb-6 pt-3">
-                  {/* 2. Receipt To / From */}
-                  <div className="grid grid-cols-2 gap-6 pb-4 border-b border-slate-100 text-xs">
-                    <div>
-                      <span className="text-[11px] font-bold text-slate-900 block mb-1">
-                        Receipt To:
-                      </span>
-                      <p className="font-bold text-slate-900 text-sm leading-snug">
-                        {receipt.client?.companyName}
-                      </p>
-                      <p className="text-[11px] text-slate-600 mt-0.5 font-mono">
-                        {receipt.client?.clientCode}
-                      </p>
-                      {receipt.client?.phone && (
-                        <p className="text-[11px] text-slate-600 mt-0.5">{receipt.client.phone}</p>
-                      )}
-                      {receipt.client?.address && (
-                        <p className="text-[11px] text-slate-500 mt-0.5 leading-snug">
-                          {receipt.client.address}
-                        </p>
-                      )}
-                      {receipt.client?.email && (
-                        <p className="text-[11px] text-slate-500 mt-0.5">{receipt.client.email}</p>
-                      )}
-                    </div>
-
-                    <div className="text-right">
-                      <span className="text-[11px] font-bold text-slate-900 block mb-1">
-                        From:
-                      </span>
-                      <p className="font-bold text-slate-900 text-sm leading-snug">
-                        {company.name}
-                      </p>
-                      {settings?.phone && (
-                        <p className="text-[11px] text-slate-600 mt-0.5">{settings.phone}</p>
-                      )}
-                      <p className="text-[11px] text-slate-500 mt-0.5 leading-snug">
-                        {company.address}
-                      </p>
-                      {settings?.email && (
-                        <p className="text-[11px] text-slate-500 mt-0.5">{settings.email}</p>
-                      )}
-                      {company.gstin && (
-                        <p className="text-[10px] font-mono text-slate-500 mt-0.5">
-                          GSTIN: {company.gstin}
-                        </p>
-                      )}
-                    </div>
-                  </div>
-
-                  {/* Date & Payment Method Bar */}
-                  <div className="flex flex-wrap items-center justify-between gap-2 py-3 text-xs text-slate-700">
-                    <div>
-                      <span className="font-bold text-slate-900">Receipt Date:</span>{" "}
-                      <span>{receipt.paymentDate}</span>
-                    </div>
-                    <div>
-                      <span className="font-bold text-slate-900">Payment Method:</span>{" "}
-                      <span>{receipt.paymentMethod}</span>
-                    </div>
-                  </div>
-
-                  {/* 3. Payment Description Table */}
-                  <div className="mt-1 mb-5 overflow-hidden rounded-lg border border-slate-200">
-                    <table className="w-full text-left border-collapse text-xs">
-                      <thead>
-                        <tr className="bg-[#243E76] text-white text-[11px] font-semibold">
-                          <th className="py-2.5 px-3.5">Description</th>
-                          <th className="py-2.5 px-3 text-center w-16">Qty</th>
-                          <th className="py-2.5 px-3 text-right w-28">Unit Price (₹)</th>
-                          <th className="py-2.5 px-3.5 text-right w-28">Amount (₹)</th>
-                        </tr>
-                      </thead>
-                      <tbody className="divide-y divide-slate-100 text-slate-700">
-                        <tr className="bg-white">
-                          <td className="py-3 px-3.5 font-medium text-slate-900">
-                            {receipt.installment
-                              ? receipt.installment.title
-                              : receipt.invoice
-                                ? `Payment towards Invoice ${receipt.invoice.invoiceNumber}`
-                                : `Payment Receipt (${receipt.paymentMethod})`}
-                          </td>
-                          <td className="py-3 px-3 text-center font-mono">1</td>
-                          <td className="py-3 px-3 text-right font-mono">
-                            {receipt.amountReceived.toLocaleString("en-IN")}
-                          </td>
-                          <td className="py-3 px-3.5 text-right font-mono font-semibold text-slate-900">
-                            {receipt.amountReceived.toLocaleString("en-IN")}
-                          </td>
-                        </tr>
-                      </tbody>
-                    </table>
-                  </div>
-
-                  {/* 4. Full-Width Payment Summary & Account Balance */}
-                  <div className="mb-4 w-full rounded-lg border border-slate-200 overflow-hidden text-xs">
-                    <div className="bg-slate-50 px-3.5 py-2 font-bold text-[#243E76] border-b border-slate-200 text-[11px] uppercase tracking-wide">
-                      Payment Summary &amp; Account Balance
-                    </div>
-                    <div className="divide-y divide-slate-100">
-                      {receipt.invoice && (
-                        <>
-                          <div className="flex justify-between items-center px-3.5 py-2">
-                            <span className="text-slate-600 w-3/4">Total Invoice Amount ({receipt.invoice.invoiceNumber})</span>
-                            <span className="font-mono font-semibold text-slate-900 w-1/4 text-right">
-                              {formatINR(receipt.invoice.totalAmount)}
-                            </span>
-                          </div>
-                          <div className="flex justify-between items-center px-3.5 py-2">
-                            <span className="text-slate-600 w-3/4">Previously Paid</span>
-                            <span className="font-mono text-slate-700 w-1/4 text-right">
-                              {formatINR(Math.max(0, receipt.invoice.amountPaid - receipt.amountReceived))}
-                            </span>
-                          </div>
-                          <div className="flex justify-between items-center px-3.5 py-2">
-                            <span className="text-slate-600 w-3/4">Current Payment Received</span>
-                            <span className="font-mono font-semibold text-emerald-700 w-1/4 text-right">
-                              {formatINR(receipt.amountReceived)}
-                            </span>
-                          </div>
-                          <div className="flex justify-between items-center px-3.5 py-2">
-                            <span className="font-semibold text-slate-800 w-3/4">Total Paid on Invoice</span>
-                            <span className="font-mono font-bold text-emerald-700 w-1/4 text-right">
-                              {formatINR(receipt.invoice.amountPaid)}
-                            </span>
-                          </div>
-                          <div className="flex justify-between items-center px-3.5 py-2 bg-rose-50/40">
-                            <span className="font-bold text-slate-800 w-3/4">Remaining Balance Due</span>
-                            <span className={`font-mono font-bold w-1/4 text-right ${receipt.invoice.balanceDue > 0 ? "text-rose-600" : "text-emerald-700"}`}>
-                              {formatINR(receipt.invoice.balanceDue)}
-                            </span>
-                          </div>
-                        </>
-                      )}
-                      <div className="flex justify-between items-center px-3.5 py-2 bg-slate-50/70">
-                        <span className="text-slate-600 w-3/4">Subtotal</span>
-                        <span className="font-mono font-semibold text-slate-800 w-1/4 text-right">
-                          {formatINR(receipt.amountReceived)}
-                        </span>
-                      </div>
-                      <div className="flex justify-between items-center px-3.5 py-2.5 bg-[#243E76] text-white font-bold">
-                        <span className="w-3/4">TOTAL RECEIVED</span>
-                        <span className="font-mono w-1/4 text-right">{formatINR(receipt.amountReceived)}</span>
-                      </div>
-                    </div>
-                  </div>
-
-                  {/* 4b. Amount in Words */}
-                  <div className="mb-5 text-xs">
-                    <span className="font-bold text-slate-900 block mb-0.5">Amount in Words:</span>
-                    <p className="text-slate-600 italic leading-relaxed">{amountInWords}</p>
-                  </div>
-
-                  {/* 5. Payment Information & Official Stamp Image */}
-                  {(() => {
-                    const invBalance = receipt.invoice ? Number(receipt.invoice.balanceDue) : null;
-                    const invPaid = receipt.invoice ? Number(receipt.invoice.amountPaid) : 0;
-                    const isPartiallyPaid = invBalance !== null && invBalance > 0.009 && invPaid > 0;
-                    const stampSrc = isPartiallyPaid ? "/Partially Paid Stamp.png" : "/PAID Stamp.png";
-                    const stampAlt = isPartiallyPaid ? "Partially Paid" : "Paid in Full";
-
-                    return (
-                      <div className="flex items-center justify-between gap-4 pt-2 pb-2">
-                        <div className="text-xs space-y-1.5">
-                          <h4 className="font-bold text-slate-900 text-xs mb-2">
-                            Payment Information:
-                          </h4>
-                          {settings?.bank_name && (
-                            <p className="text-slate-600">
-                              <span className="inline-block w-28 font-semibold text-slate-800">Bank:</span>
-                              {settings.bank_name}
-                            </p>
-                          )}
-                          <p className="text-slate-600">
-                            <span className="inline-block w-28 font-semibold text-slate-800">Transaction ID:</span>
-                            <span className="font-mono">{receipt.transactionRef || "N/A"}</span>
-                          </p>
-                          {receipt.invoice && (
-                            <p className="text-slate-600">
-                              <span className="inline-block w-28 font-semibold text-slate-800">Paid For:</span>
-                              Invoice: <span className="font-mono text-[#243E76] font-semibold">{receipt.invoice.invoiceNumber}</span>
-                            </p>
-                          )}
-                          {receipt.installment && (
-                            <p className="text-slate-600">
-                              <span className="inline-block w-28 font-semibold text-slate-800">Payment Towards:</span>
-                              {receipt.installment.title}
-                            </p>
-                          )}
-                          <p className="text-slate-600">
-                            <span className="inline-block w-28 font-semibold text-slate-800">Recorded By:</span>
-                            {receipt.payment.recordedBy || "Staff"}
-                          </p>
-                        </div>
-
-                        {/* Official Transparent Stamp Asset */}
-                        <div className="shrink-0 pr-1">
-                          <img
-                            src={stampSrc}
-                            alt={stampAlt}
-                            className="h-24 w-24 sm:h-28 sm:w-28 object-contain select-none"
-                          />
-                        </div>
-                      </div>
-                    );
-                  })()}
-                </div>
-              </div>
-
-              {/* 7. Footer */}
-              <div className="px-7 pb-6 pt-4 border-t border-slate-200 flex justify-between items-end text-xs">
-                <div className="max-w-xs text-slate-500 text-[10px] space-y-0.5">
-                  <p className="font-bold text-slate-700">Note:</p>
-                  <p>This is a computer-generated receipt and is valid without signature.</p>
-                </div>
-
-                <div className="text-right">
-                  <p className="text-lg font-extrabold italic text-[#243E76] tracking-tight">
-                    Thank You!
-                  </p>
-                  <p className="text-[10px] text-slate-400 mt-0.5">BRAND 360s</p>
-                </div>
-              </div>
-            </div>
+            <PrintableReceiptDocument ref={printRef} receipt={receipt} settings={settings} />
           ) : null}
         </div>
       </div>
+
+      {/* Dedicated crisp A4 offscreen host for identical Download PDF & Email PDF */}
+      {receipt && (
+        <div
+          aria-hidden="true"
+          data-pdf-capture-host="true"
+          style={{
+            position: "fixed",
+            left: "-12000px",
+            top: 0,
+            width: "794px",
+            backgroundColor: "#ffffff",
+            opacity: 1,
+            pointerEvents: "none",
+            zIndex: -1,
+          }}
+        >
+          <PrintableReceiptDocument ref={pdfRef} receipt={receipt} settings={settings} forPdf={true} />
+        </div>
+      )}
     </div>
   );
 }
