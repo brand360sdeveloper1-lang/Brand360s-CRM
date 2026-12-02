@@ -89,6 +89,15 @@ export interface RenewalHistoryRecord {
 export interface RenewalActionState {
   error?: string | null;
   success?: boolean;
+  existingPendingRenewal?: {
+    id: string;
+    renewalStartDate: string | null;
+    renewalEndDate: string | null;
+    renewalAmount: number;
+    renewalStatus: string;
+    paymentStatus: string;
+    invoiceId: string | null;
+  };
 }
 
 /**
@@ -1121,6 +1130,33 @@ export async function createNextRenewalDraftAction(params: {
     return { error: "A next renewal cycle already exists for this completed renewal." };
   }
 
+  // Prevent violating idx_unique_pending_renewal_per_service
+  if (parent.client_service_id) {
+    const { data: existingPending } = await supabase
+      .from("renewals")
+      .select("id, renewal_start_date, renewal_end_date, renewal_amount, renewal_status, payment_status, invoice_id")
+      .eq("client_service_id", parent.client_service_id)
+      .eq("renewal_status", "Pending")
+      .limit(1)
+      .maybeSingle();
+
+    if (existingPending) {
+      return {
+        error:
+          "An active pending renewal already exists for this service. Open the existing renewal instead of creating another one.",
+        existingPendingRenewal: {
+          id: existingPending.id,
+          renewalStartDate: existingPending.renewal_start_date,
+          renewalEndDate: existingPending.renewal_end_date,
+          renewalAmount: Number(existingPending.renewal_amount || 0),
+          renewalStatus: existingPending.renewal_status || "Pending",
+          paymentStatus: existingPending.payment_status || "Unpaid",
+          invoiceId: existingPending.invoice_id || null,
+        },
+      };
+    }
+  }
+
   const amount = Math.round((Number(params.renewalAmount) || 0) * 100) / 100;
   if (amount <= 0) {
     return { error: "Renewal amount must be greater than zero." };
@@ -1155,6 +1191,15 @@ export async function createNextRenewalDraftAction(params: {
     .single();
 
   if (insertErr) {
+    if (
+      insertErr.code === "23505" ||
+      insertErr.message?.includes("idx_unique_pending_renewal_per_service")
+    ) {
+      return {
+        error:
+          "An active pending renewal already exists for this service. Open the existing renewal instead of creating another one.",
+      };
+    }
     return { error: insertErr.message };
   }
 

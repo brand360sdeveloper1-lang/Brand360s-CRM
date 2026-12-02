@@ -2,7 +2,7 @@
 
 import { useEffect, useState, useCallback, useRef } from "react";
 import Link from "next/link";
-import { Store, Search, Plus, CheckCircle2, Phone, Mail, Power, Trash2, Edit2, RefreshCw, Eye } from "lucide-react";
+import { Store, Search, Plus, CheckCircle2, Phone, Mail, Power, Trash2, Edit2, RefreshCw, Eye, ArrowUpRight } from "lucide-react";
 import { formatINR } from "@/lib/utils";
 import { fetchVendorsAction, toggleVendorStatusAction, deleteVendorAction } from "@/app/actions/vendors";
 import { AddVendorModal } from "@/components/vendors/AddVendorModal";
@@ -219,7 +219,7 @@ export default function VendorsPage() {
               <tbody className="divide-y divide-[#F1F5F9] text-slate-700">
                 {isLoading ? (
                   <tr>
-                    <td colSpan={7} className="py-12 text-center text-slate-400 text-xs">
+                    <td colSpan={10} className="py-12 text-center text-slate-400 text-xs">
                       <div className="flex items-center justify-center gap-2">
                         <RefreshCw size={14} className="animate-spin text-[#0481A2]" />
                         <span>Loading vendors directory...</span>
@@ -228,7 +228,7 @@ export default function VendorsPage() {
                   </tr>
                 ) : filteredVendors.length === 0 ? (
                   <tr>
-                    <td colSpan={7} className="py-10 text-center text-slate-400 text-xs">
+                    <td colSpan={10} className="py-10 text-center text-slate-400 text-xs">
                       No vendors found. Click &quot;Add Vendor&quot; to register a partner.
                     </td>
                   </tr>
@@ -237,7 +237,13 @@ export default function VendorsPage() {
                     <tr key={v.id} className="hover:bg-[#F8FAFC] transition-colors">
                       {/* Name */}
                       <td className="py-3 px-4 font-semibold text-slate-900">
-                        {v.name}
+                        <Link
+                          href={`/vendors/${v.id}`}
+                          className="inline-flex items-center gap-1.5 font-semibold text-[#0481A2] underline underline-offset-2 hover:text-[#036c88] transition-colors"
+                        >
+                          <span>{v.name}</span>
+                          <ArrowUpRight size={13} className="shrink-0" />
+                        </Link>
                         {v.servicesProvided && v.servicesProvided !== "-" && (
                           <span className="block text-[11px] text-slate-500 font-normal mt-0.5">
                             {v.servicesProvided}
@@ -267,7 +273,22 @@ export default function VendorsPage() {
 
                       {/* Active Jobs */}
                       <td className="py-3 px-4 text-center font-bold text-slate-800">
-                        {v.assignmentsCount}
+                        {v.assignmentsCount ?? 0}
+                      </td>
+
+                      {/* Agreed Cost */}
+                      <td className="py-3 px-4 text-right font-semibold text-slate-900">
+                        ₹{Number(v.totalAgreedCost || 0).toLocaleString("en-IN")}
+                      </td>
+
+                      {/* Total Paid */}
+                      <td className="py-3 px-4 text-right font-semibold text-emerald-700">
+                        ₹{Number(v.totalPaid || 0).toLocaleString("en-IN")}
+                      </td>
+
+                      {/* Outstanding */}
+                      <td className="py-3 px-4 text-right font-semibold text-rose-700">
+                        ₹{Number(v.outstandingPayable || 0).toLocaleString("en-IN")}
                       </td>
 
                       {/* Status */}
@@ -282,6 +303,13 @@ export default function VendorsPage() {
                       {/* Actions */}
                       <td className="py-3 px-4 text-right">
                         <div className="flex items-center justify-end gap-1">
+                          <Link
+                            href={`/vendors/${v.id}`}
+                            className="p-1.5 text-slate-400 hover:text-[#006989] hover:bg-cyan-50 rounded-md transition-colors"
+                            title="View Vendor"
+                          >
+                            <Eye size={13} />
+                          </Link>
                           <button
                             onClick={() => {
                               setVendorToEdit(v);

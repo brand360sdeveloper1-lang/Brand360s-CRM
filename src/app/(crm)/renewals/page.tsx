@@ -360,7 +360,7 @@ export default function RenewalsPage() {
 
       <RenewalHistoryModal
         isOpen={!!historyRenewal}
-        serviceId={historyRenewal?.id}
+        serviceId={historyRenewal?.clientServiceId || historyRenewal?.id}
         serviceName={historyRenewal?.serviceName}
         clientName={historyRenewal?.clientName}
         onClose={() => setHistoryRenewal(null)}

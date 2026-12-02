@@ -470,6 +470,71 @@ export async function assignClientServiceAction(
     return { error: error.message };
   }
 
+  // Optional Vendor Assignment & Initial Payment
+  const vendorId = (formData.get("vendor_id") as string)?.trim() || "";
+  if (vendorId && newClientService?.id) {
+    const vendorCost = Math.max(0, parseFloat((formData.get("vendor_cost") as string) || "0") || 0);
+    const vendorNotes = (formData.get("vendor_notes") as string)?.trim() || null;
+
+    const { data: assignmentRow, error: assignError } = await supabase
+      .from("service_vendors")
+      .insert({
+        client_service_id: newClientService.id,
+        vendor_id: vendorId,
+        agreed_cost: vendorCost,
+        payment_status: "Pending",
+        notes: vendorNotes,
+      })
+      .select("id")
+      .single();
+
+    if (assignError) {
+      return { error: `Service created, but vendor assignment failed: ${assignError.message}` };
+    }
+
+    const initialPayAmt = Math.max(
+      0,
+      parseFloat((formData.get("initial_vendor_payment_amount") as string) || "0") || 0
+    );
+    if (assignmentRow?.id && initialPayAmt > 0) {
+      const {
+        data: { user },
+      } = await supabase.auth.getUser();
+      const payDate =
+        (formData.get("initial_vendor_payment_date") as string) ||
+        new Date().toISOString().split("T")[0];
+      const payMethod =
+        (formData.get("initial_vendor_payment_method") as string) || "Bank Transfer";
+      const payRef =
+        (formData.get("initial_vendor_payment_ref") as string)?.trim() || null;
+
+      await supabase.from("vendor_payments").insert({
+        service_vendor_id: assignmentRow.id,
+        vendor_id: vendorId,
+        amount: initialPayAmt,
+        payment_date: payDate,
+        payment_method: payMethod,
+        reference_number: payRef,
+        payment_status: "Recorded",
+        created_by: user?.id || null,
+      });
+
+      const newStatus =
+        vendorCost > 0 && initialPayAmt >= vendorCost - 0.01
+          ? "Paid"
+          : initialPayAmt > 0
+            ? "Partially Paid"
+            : "Pending";
+
+      await supabase
+        .from("service_vendors")
+        .update({
+          payment_status: newStatus,
+        })
+        .eq("id", assignmentRow.id);
+    }
+  }
+
   // Update client's services_purchased string summary if needed
   const { data: allServices } = await supabase
     .from("client_services")

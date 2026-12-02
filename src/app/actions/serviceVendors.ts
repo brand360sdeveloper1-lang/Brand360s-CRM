@@ -313,3 +313,197 @@ export async function removeVendorAssignmentAction(assignmentId: string): Promis
   return { success: true };
 }
 
+export interface VendorPaymentRecord {
+  id: string;
+  service_vendor_id: string;
+  vendor_id: string;
+  amount: number;
+  payment_date: string;
+  payment_method: string;
+  reference_number: string | null;
+  receipt_url: string | null;
+  notes: string | null;
+  payment_status: "Recorded" | "Reversed";
+  created_by: string | null;
+  created_at: string;
+}
+
+export async function fetchVendorPaymentsAction(vendorId: string) {
+  const supabase = await createClient();
+  const { data, error } = await supabase
+    .from("vendor_payments")
+    .select("*")
+    .eq("vendor_id", vendorId)
+    .order("payment_date", { ascending: false })
+    .order("created_at", { ascending: false });
+
+  if (error) {
+    return { error: error.message, payments: [] as VendorPaymentRecord[] };
+  }
+
+  return { payments: (data || []) as VendorPaymentRecord[] };
+}
+
+export async function recordVendorPaymentAction(input: {
+  serviceVendorId: string;
+  vendorId: string;
+  amount: number;
+  paymentDate: string;
+  paymentMethod: string;
+  referenceNumber?: string;
+  receiptUrl?: string;
+  notes?: string;
+}) {
+  const supabase = await createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+
+  if (!user) {
+    return { error: "Unauthorized" };
+  }
+
+  const amount = Number(input.amount);
+  if (!Number.isFinite(amount) || amount <= 0) {
+    return { error: "Payment amount must be greater than zero." };
+  }
+
+  const { data: assignment, error: assignmentError } = await supabase
+    .from("service_vendors")
+    .select("id, vendor_id, client_service_id, agreed_cost")
+    .eq("id", input.serviceVendorId)
+    .single();
+
+  if (assignmentError || !assignment) {
+    return { error: "Vendor assignment not found." };
+  }
+
+  const agreedCost = Number(assignment.agreed_cost || 0);
+  const { data: existingPayments } = await supabase
+    .from("vendor_payments")
+    .select("amount, payment_status")
+    .eq("service_vendor_id", input.serviceVendorId);
+
+  const validPaid = (existingPayments || [])
+    .filter((p) => p.payment_status !== "Reversed")
+    .reduce((sum, p) => sum + Number(p.amount || 0), 0);
+
+  if (validPaid + amount > agreedCost + 0.01) {
+    return {
+      error: `Payment exceeds remaining payable (₹${Math.max(0, agreedCost - validPaid).toLocaleString("en-IN")}).`,
+    };
+  }
+
+  const { data: inserted, error: insertError } = await supabase
+    .from("vendor_payments")
+    .insert({
+      service_vendor_id: input.serviceVendorId,
+      vendor_id: input.vendorId,
+      amount,
+      payment_date: input.paymentDate,
+      payment_method: input.paymentMethod,
+      reference_number: input.referenceNumber?.trim() || null,
+      receipt_url: input.receiptUrl?.trim() || null,
+      notes: input.notes?.trim() || null,
+      payment_status: "Recorded",
+      created_by: user.id,
+    })
+    .select()
+    .single();
+
+  if (insertError) {
+    return { error: insertError.message };
+  }
+
+  const newPaid = validPaid + amount;
+  const newStatus =
+    agreedCost > 0 && newPaid >= agreedCost - 0.01
+      ? "Paid"
+      : newPaid > 0
+        ? "Partially Paid"
+        : "Pending";
+
+  await supabase
+    .from("service_vendors")
+    .update({
+      payment_status: newStatus,
+    })
+    .eq("id", input.serviceVendorId);
+
+  revalidatePath("/vendors");
+  revalidatePath(`/vendors/${input.vendorId}`);
+  return { success: true, payment: inserted };
+}
+
+export async function reverseVendorPaymentAction(
+  paymentId: string,
+  vendorId: string
+) {
+  const supabase = await createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+
+  if (!user) {
+    return { error: "Unauthorized" };
+  }
+
+  const { data: payment, error: fetchError } = await supabase
+    .from("vendor_payments")
+    .select("id, service_vendor_id, payment_status")
+    .eq("id", paymentId)
+    .single();
+
+  if (fetchError || !payment) {
+    return { error: "Payment record not found." };
+  }
+
+  if (payment.payment_status === "Reversed") {
+    return { error: "Payment is already reversed." };
+  }
+
+  const { error: updateError } = await supabase
+    .from("vendor_payments")
+    .update({ payment_status: "Reversed" })
+    .eq("id", paymentId);
+
+  if (updateError) {
+    return { error: updateError.message };
+  }
+
+  const { data: assignment } = await supabase
+    .from("service_vendors")
+    .select("agreed_cost")
+    .eq("id", payment.service_vendor_id)
+    .single();
+
+  const { data: remainingPayments } = await supabase
+    .from("vendor_payments")
+    .select("amount, payment_status")
+    .eq("service_vendor_id", payment.service_vendor_id);
+
+  const newPaid = (remainingPayments || [])
+    .filter((p) => p.payment_status !== "Reversed")
+    .reduce((sum, p) => sum + Number(p.amount || 0), 0);
+
+  const agreedCost = Number(assignment?.agreed_cost || 0);
+  const newStatus =
+    agreedCost > 0 && newPaid >= agreedCost - 0.01
+      ? "Paid"
+      : newPaid > 0
+        ? "Partially Paid"
+        : "Pending";
+
+  await supabase
+    .from("service_vendors")
+    .update({
+      payment_status: newStatus,
+    })
+    .eq("id", payment.service_vendor_id);
+
+  revalidatePath("/vendors");
+  revalidatePath(`/vendors/${vendorId}`);
+  return { success: true };
+}
+
+

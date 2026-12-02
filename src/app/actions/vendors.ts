@@ -40,12 +40,29 @@ export async function fetchVendorsAction() {
       return { data: [], error: error.message };
     }
 
+    const { data: vendorPayments } = await supabase
+      .from("vendor_payments")
+      .select("vendor_id, amount, payment_status");
+
+    const paidByVendor: Record<string, number> = {};
+    for (const p of vendorPayments || []) {
+      if (p.payment_status === "Reversed") continue;
+      paidByVendor[p.vendor_id] = (paidByVendor[p.vendor_id] || 0) + Number(p.amount || 0);
+    }
+
     const mapped = (data || []).map((v: any) => {
       // Active jobs = assignments where client_service is not Completed or Cancelled
       const activeAssignments = (v.assignments || []).filter((a: any) => {
         const sStatus = a.client_service?.service_status;
         return sStatus && sStatus !== "Completed" && sStatus !== "Cancelled";
       });
+
+      const totalAgreedCost = (v.assignments || []).reduce(
+        (sum: number, a: any) => sum + Number(a.agreed_cost || 0),
+        0
+      );
+      const totalPaid = paidByVendor[v.id] || 0;
+      const outstandingPayable = Math.max(0, totalAgreedCost - totalPaid);
 
       return {
         id: v.id,
@@ -60,6 +77,9 @@ export async function fetchVendorsAction() {
         notes: v.notes,
         assignmentsCount: activeAssignments.length,
         totalAssignmentsCount: (v.assignments || []).length,
+        totalAgreedCost,
+        totalPaid,
+        outstandingPayable,
         createdAt: v.created_at ? new Date(v.created_at).toLocaleDateString("en-IN") : "-",
       };
     });
