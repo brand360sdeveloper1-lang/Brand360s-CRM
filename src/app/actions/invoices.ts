@@ -111,12 +111,22 @@ export async function fetchInvoicesAction(clientId?: string) {
     }
 
     const today = new Date().toISOString().split("T")[0];
+    const validPaymentStatuses = new Set(["verified", "completed", "received", "approved"]);
 
     return (invoices || []).map((inv: any) => {
       const client = Array.isArray(inv.client) ? inv.client[0] : inv.client;
-      const totalAmount = Number(inv.total_amount) || 0;
-      const amountPaid = Number(inv.amount_paid) || 0;
-      const balanceDue = Math.max(0, totalAmount - amountPaid);
+      const totalAmount = Math.round((Number(inv.total_amount) || 0) * 100) / 100;
+      const amountPaid = Array.isArray(inv.allocations)
+        ? Math.round(
+            inv.allocations.reduce((sum: number, a: any) => {
+              const p = Array.isArray(a.payment) ? a.payment[0] : a.payment;
+              const st = String(p?.status || "").trim().toLowerCase();
+              if (!validPaymentStatuses.has(st)) return sum;
+              return sum + (Number(a.allocated_amount) || 0);
+            }, 0) * 100
+          ) / 100
+        : Math.round((Number(inv.amount_paid) || 0) * 100) / 100;
+      const balanceDue = Math.max(0, Math.round((totalAmount - amountPaid) * 100) / 100);
 
       // Status calculation
       let computedStatus = inv.status;

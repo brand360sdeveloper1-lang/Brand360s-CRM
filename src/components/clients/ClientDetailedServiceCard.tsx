@@ -35,6 +35,7 @@ import {
 import { formatINR, cn } from "@/lib/utils";
 import { DetailedServiceData } from "@/app/actions/client-detailed-services";
 import { RenewalItem } from "@/app/actions/renewals";
+import { fetchServiceVendorsAction } from "@/app/actions/serviceVendors";
 import { computeServiceFulfillment } from "@/lib/services/fulfillment-workflows";
 import { ServiceFulfillmentTimeline } from "@/components/services/ServiceFulfillmentTimeline";
 import { InlineAssignEmployeeCell } from "@/components/services/InlineAssignEmployeeCell";
@@ -96,6 +97,18 @@ export function ClientDetailedServiceCard({
   const [isHistoryModalOpen, setIsHistoryModalOpen] = useState(false);
   const [isActivityModalOpen, setIsActivityModalOpen] = useState(false);
   const [showRenewalHistory, setShowRenewalHistory] = useState(false);
+  const [assignedVendors, setAssignedVendors] = useState<any[]>([]);
+
+  useEffect(() => {
+    let active = true;
+    if (!service.id) return;
+    fetchServiceVendorsAction(service.id).then((rows) => {
+      if (active && Array.isArray(rows)) setAssignedVendors(rows);
+    });
+    return () => {
+      active = false;
+    };
+  }, [service.id]);
   const [deletingDocId, setDeletingDocId] = useState<string | null>(null);
   const { success, error: toastError } = useToast();
 
@@ -963,6 +976,73 @@ export function ClientDetailedServiceCard({
               )}
             </div>
           </div>
+
+          {/* Assigned Vendors & External Costs */}
+          {assignedVendors.length > 0 && (
+            <div className="rounded-2xl border border-slate-200 bg-white overflow-hidden shadow-2xs">
+              <div className="px-5 py-3 bg-slate-50/80 border-b border-slate-200 flex items-center justify-between">
+                <div className="flex items-center gap-2">
+                  <Briefcase size={14} className="text-[#0481A2]" />
+                  <span className="font-bold text-slate-900 text-xs">
+                    Assigned Vendors &amp; External Costs ({assignedVendors.length})
+                  </span>
+                </div>
+                <Link
+                  href="/vendors"
+                  className="text-[11px] font-semibold text-[#0481A2] hover:underline inline-flex items-center gap-1"
+                >
+                  <span>View Vendors</span>
+                  <ExternalLink size={10} />
+                </Link>
+              </div>
+              <div className="overflow-x-auto">
+                <table className="w-full text-left text-xs border-collapse">
+                  <thead>
+                    <tr className="bg-slate-50 text-slate-600 font-semibold border-b border-slate-200 text-[11px]">
+                      <th className="py-2 px-4">Vendor</th>
+                      <th className="py-2 px-4">Work Description</th>
+                      <th className="py-2 px-4 text-right">Agreed Cost</th>
+                      <th className="py-2 px-4 text-right">Paid</th>
+                      <th className="py-2 px-4 text-right">Remaining</th>
+                      <th className="py-2 px-4 text-center">Payment Status</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100">
+                    {assignedVendors.map((v: any) => {
+                      const vendorObj = Array.isArray(v.vendor) ? v.vendor[0] : v.vendor;
+                      const agreed = Number(v.vendor_cost) || 0;
+                      const paid = Number(v.paid_amount) || 0;
+                      const remaining = Math.max(0, agreed - paid);
+                      return (
+                        <tr key={v.id} className="hover:bg-slate-50/60">
+                          <td className="py-2 px-4 font-semibold text-slate-800">
+                            {vendorObj?.vendor_name || "Vendor"}
+                          </td>
+                          <td className="py-2 px-4 text-slate-600">
+                            {v.work_description || v.notes || "-"}
+                          </td>
+                          <td className="py-2 px-4 text-right font-mono font-semibold text-slate-900">
+                            {formatINR(agreed)}
+                          </td>
+                          <td className="py-2 px-4 text-right font-mono font-semibold text-emerald-700">
+                            {formatINR(paid)}
+                          </td>
+                          <td className="py-2 px-4 text-right font-mono font-semibold text-rose-600">
+                            {formatINR(remaining)}
+                          </td>
+                          <td className="py-2 px-4 text-center">
+                            <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-slate-100 text-slate-700 border border-slate-200">
+                              {v.payment_status || "Unpaid"}
+                            </span>
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          )}
         </div>
       )}
 

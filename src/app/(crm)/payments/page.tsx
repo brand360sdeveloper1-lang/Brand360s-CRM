@@ -13,6 +13,8 @@ import { fetchClientsAction } from "@/app/actions/clients";
 import { PaymentsHeader } from "@/components/payments/PaymentsHeader";
 import { PaymentStatsCards } from "@/components/payments/PaymentStatsCards";
 import { PaymentFilters } from "@/components/payments/PaymentFilters";
+import Link from "next/link";
+import { ArrowUpRight, FileText } from "lucide-react";
 import { PaymentTransactionsTable } from "@/components/payments/PaymentTransactionsTable";
 import { InstallmentSchedulesTable } from "@/components/payments/InstallmentSchedulesTable";
 import { InvoiceAllocationsTable } from "@/components/payments/InvoiceAllocationsTable";
@@ -437,6 +439,15 @@ export default function PaymentsPage() {
             <span>Invoice Allocations ({allInvoiceAllocations.length})</span>
           </button>
         </div>
+
+        <Link
+          href="/invoices"
+          className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[#0481A2] hover:bg-[#036c88] text-white text-sm font-semibold transition-colors shadow-2xs shrink-0"
+        >
+          <FileText size={15} />
+          <span>Manage All Invoices</span>
+          <ArrowUpRight size={14} />
+        </Link>
       </div>
 
       {/* 4. Filter Toolbar matching reference design */}

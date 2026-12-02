@@ -6,6 +6,7 @@ import { usePathname } from "next/navigation";
 import {
   LayoutDashboard,
   Users,
+  Building2,
   CreditCard,
   RefreshCw,
   Calendar,
@@ -74,6 +75,7 @@ export function AppSidebar({
   const allNavItems = [
     { label: "Dashboard", href: "/dashboard", icon: LayoutDashboard },
     { label: "Clients", href: "/clients", icon: Users },
+    { label: "Vendors", href: "/vendors", icon: Building2 },
     { label: "Payments", href: "/payments", icon: CreditCard },
     { label: "Renewals", href: "/renewals", icon: RefreshCw },
     { label: "Follow-ups", href: "/follow-ups", icon: Calendar },

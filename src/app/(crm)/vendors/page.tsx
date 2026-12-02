@@ -1,7 +1,9 @@
 "use client";
 
 import { useEffect, useState, useCallback, useRef } from "react";
-import { Store, Search, Plus, CheckCircle2, Phone, Mail, Power, Trash2, Edit2, RefreshCw } from "lucide-react";
+import Link from "next/link";
+import { Store, Search, Plus, CheckCircle2, Phone, Mail, Power, Trash2, Edit2, RefreshCw, Eye } from "lucide-react";
+import { formatINR } from "@/lib/utils";
 import { fetchVendorsAction, toggleVendorStatusAction, deleteVendorAction } from "@/app/actions/vendors";
 import { AddVendorModal } from "@/components/vendors/AddVendorModal";
 import { useToast } from "@/components/common/ToastProvider";
@@ -169,6 +171,32 @@ export default function VendorsPage() {
         <ErrorRetryState message={errorMessage} onRetry={loadData} />
       )}
 
+      {/* 4 Financial Summary Cards */}
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+        <div className="bg-white border border-slate-200 rounded-2xl p-4 shadow-2xs">
+          <div className="text-xs text-slate-500">Total Vendors</div>
+          <div className="text-xl font-extrabold text-slate-900 mt-1 font-mono">{vendors.length}</div>
+        </div>
+        <div className="bg-white border border-slate-200 rounded-2xl p-4 shadow-2xs">
+          <div className="text-xs text-slate-500">Total Agreed Cost</div>
+          <div className="text-xl font-extrabold text-[#243E76] mt-1 font-mono">
+            {formatINR(vendors.reduce((s, v) => s + (Number(v.totalAgreedCost) || 0), 0))}
+          </div>
+        </div>
+        <div className="bg-white border border-slate-200 rounded-2xl p-4 shadow-2xs">
+          <div className="text-xs text-slate-500">Total Paid</div>
+          <div className="text-xl font-extrabold text-emerald-700 mt-1 font-mono">
+            {formatINR(vendors.reduce((s, v) => s + (Number(v.totalPaid) || 0), 0))}
+          </div>
+        </div>
+        <div className="bg-white border border-slate-200 rounded-2xl p-4 shadow-2xs">
+          <div className="text-xs text-slate-500">Outstanding Payable</div>
+          <div className="text-xl font-extrabold text-rose-600 mt-1 font-mono">
+            {formatINR(vendors.reduce((s, v) => s + (Number(v.outstandingPayable) || 0), 0))}
+          </div>
+        </div>
+      </div>
+
       {/* Vendors Table */}
       {!errorMessage && (
         <div className="bg-white border border-[#E2E8F0] rounded-xl shadow-xs overflow-hidden">
@@ -181,6 +209,9 @@ export default function VendorsPage() {
                   <th className="py-3 px-4 text-center">Contact Person</th>
                   <th className="py-3 px-4 text-center">Contact Info</th>
                   <th className="py-3 px-4 text-center">Active Jobs</th>
+                  <th className="py-3 px-4 text-right">Agreed Cost</th>
+                  <th className="py-3 px-4 text-right">Total Paid</th>
+                  <th className="py-3 px-4 text-right">Outstanding</th>
                   <th className="py-3 px-4 text-center">Status</th>
                   <th className="py-3 px-4 text-center">Actions</th>
                 </tr>

@@ -56,7 +56,8 @@ export function RenewalsTable({
   const [expandedHistoryKeys, setExpandedHistoryKeys] = useState<Record<string, boolean>>({});
   const [menuAnchor, setMenuAnchor] = useState<{
     id: string;
-    top: number;
+    top?: number;
+    bottom?: number;
     right: number;
     renewal: RenewalItem;
     hasNextCycle: boolean;
@@ -66,8 +67,13 @@ export function RenewalsTable({
     if (!menuAnchor) return;
     const prevOverflow = document.body.style.overflow;
     document.body.style.overflow = "hidden";
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setMenuAnchor(null);
+    };
+    window.addEventListener("keydown", onKeyDown);
     return () => {
       document.body.style.overflow = prevOverflow;
+      window.removeEventListener("keydown", onKeyDown);
     };
   }, [menuAnchor]);
 
@@ -458,9 +464,12 @@ export function RenewalsTable({
                                           return;
                                         }
                                         const rect = e.currentTarget.getBoundingClientRect();
+                                        const spaceBelow = window.innerHeight - rect.bottom;
+                                        const flipUp = spaceBelow < 240 && rect.top > 240;
                                         setMenuAnchor({
                                           id: r.id,
-                                          top: rect.bottom + 6,
+                                          top: flipUp ? undefined : rect.bottom + 6,
+                                          bottom: flipUp ? window.innerHeight - rect.top + 6 : undefined,
                                           right: Math.max(12, window.innerWidth - rect.right),
                                           renewal: r,
                                           hasNextCycle,
@@ -567,7 +576,11 @@ export function RenewalsTable({
           >
             <div
               className="fixed w-52 bg-white rounded-xl shadow-xl border border-slate-200 py-1 text-left"
-              style={{ top: menuAnchor.top, right: menuAnchor.right }}
+              style={{
+                top: menuAnchor.top,
+                bottom: menuAnchor.bottom,
+                right: menuAnchor.right,
+              }}
               onClick={(e) => e.stopPropagation()}
             >
               {(() => {
