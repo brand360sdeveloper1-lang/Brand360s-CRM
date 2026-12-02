@@ -8,23 +8,14 @@ import {
 } from "@/app/actions/reports";
 import { ReportsHeader } from "@/components/reports/ReportsHeader";
 import { ReportsAnalyticsOverview } from "@/components/reports/ReportsAnalyticsOverview";
-import { ReportsContentTabs, ReportSubTab } from "@/components/reports/ReportsContentTabs";
+import { ReportsContentTabs } from "@/components/reports/ReportsContentTabs";
 import { ReportsBottomSections } from "@/components/reports/ReportsBottomSections";
-import {
-  ShieldAlert,
-  Loader2,
-  Wallet,
-  Users,
-  Award,
-  Layers,
-  Calendar,
-} from "lucide-react";
+import { ShieldAlert, Loader2 } from "lucide-react";
 import { useToast } from "@/components/common/ToastProvider";
 
 export default function ReportsPage() {
   const [reportData, setReportData] = useState<ComprehensiveReportData | null>(null);
   const [isLoading, setIsLoading] = useState(true);
-  const [activeTab, setActiveTab] = useState<"overview" | ReportSubTab>("overview");
   const [dateRange, setDateRange] = useState<
     | "last-30-days"
     | "this-month"
@@ -247,15 +238,6 @@ export default function ReportsPage() {
     );
   }
 
-  const tabs: { key: "overview" | ReportSubTab; label: string; icon: any }[] = [
-    { key: "overview", label: "Overview", icon: null },
-    { key: "financial", label: "Financial", icon: Wallet },
-    { key: "clients", label: "Clients", icon: Users },
-    { key: "sales-team", label: "Sales Team", icon: Award },
-    { key: "services-renewals", label: "Services & Renewals", icon: Layers },
-    { key: "followups", label: "Follow-ups", icon: Calendar },
-  ];
-
   return (
     <div className="space-y-5">
       {/* 1. Header with Filters (Date Range, Salesperson, and Export) */}
@@ -271,68 +253,29 @@ export default function ReportsPage() {
         userRole="Administrator"
       />
 
-      {/* 2. Top Segmented Pill Navigation Bar matching uploaded image */}
-      <div className="bg-white border border-slate-200/90 rounded-2xl p-1.5 shadow-2xs inline-flex flex-wrap items-center gap-1">
-        {tabs.map((tab) => {
-          const Icon = tab.icon;
-          const isActive = activeTab === tab.key;
-          return (
-            <button
-              key={tab.key}
-              type="button"
-              onClick={() => setActiveTab(tab.key)}
-              className={`inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-semibold transition-all cursor-pointer ${
-                isActive
-                  ? "bg-[#0481A2] text-white shadow-2xs"
-                  : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"
-              }`}
-            >
-              {Icon && <Icon size={14} />}
-              <span>{tab.label}</span>
-            </button>
-          );
-        })}
-      </div>
-
-      {/* 3. Main Content Area based on activeTab */}
-      {reportData && activeTab === "overview" && (
+      {/* 2. Top Financial KPI Cards & Charts */}
+      {reportData && (
         <ReportsAnalyticsOverview
           overviewKpis={reportData.overviewKpis}
           revenuePoints={reportData.revenueOverviewPoints}
           invoiceStatus={reportData.invoiceStatus}
-          salespersonPerformance={reportData.salespersonPerformance}
-          conversionFunnel={reportData.conversionFunnel}
-          onViewFullSalesReport={() => setActiveTab("sales-team")}
         />
       )}
 
-      {reportData && activeTab !== "overview" && (
+      {/* 3. Unified Financial, Client, Sales Team & Client Follow-ups Tables */}
+      {reportData && (
         <ReportsContentTabs
-          activeTab={activeTab}
           monthlyRevenue={reportData.monthlyRevenue}
-          sixMonthTrend={reportData.sixMonthTrend}
-          invoiceStatus={reportData.invoiceStatus}
-          overviewKpis={reportData.overviewKpis}
-          conversionFunnel={reportData.conversionFunnel}
-          prospectStatusBreakdown={reportData.prospectStatusBreakdown}
           salespersonPerformance={reportData.salespersonPerformance}
-          serviceBreakdown={reportData.serviceBreakdown}
-          serviceList={reportData.serviceList}
-          serviceStatusTrend={reportData.serviceStatusTrend}
-          serviceStatusSummary={reportData.serviceStatusSummary}
-          clientGrowth={reportData.clientGrowth}
           clientList={reportData.clientList}
           paymentList={reportData.paymentList}
-          invoiceList={reportData.invoiceList}
-          renewalList={reportData.renewalList}
           clientFollowupsList={reportData.clientFollowupsList}
-          followupReport={reportData.followupReport}
           dateRange={dateRange}
         />
       )}
 
-      {/* 4. Preserved Downloading Monthly Reports Section (Overview Tab) */}
-      {reportData && activeTab === "overview" && (
+      {/* 4. Records / Download Monthly Reports Section */}
+      {reportData && (
         <ReportsBottomSections
           clientList={reportData.clientList}
           paymentList={reportData.paymentList}
