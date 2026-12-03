@@ -208,12 +208,17 @@ export default function VendorDetailPage() {
       setAssignError("Please select a client and service.");
       return;
     }
+    const normalizedCost = Number(String(agreedCost || "0").replace(/,/g, "").trim());
+    if (!Number.isFinite(normalizedCost) || normalizedCost < 0) {
+      setAssignError("Please enter a valid non-negative agreed cost (₹).");
+      return;
+    }
     setAssigning(true);
     setAssignError(null);
     const fd = new FormData();
     fd.append("client_service_id", selectedServiceId);
     fd.append("vendor_id", vendorId);
-    fd.append("vendor_cost", agreedCost || "0");
+    fd.append("agreed_cost", String(normalizedCost));
     if (assignmentNotes) fd.append("notes", assignmentNotes);
     const res = await assignVendorToClientServiceAction(null, fd);
     setAssigning(false);
