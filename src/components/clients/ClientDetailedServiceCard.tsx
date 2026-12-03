@@ -6,6 +6,9 @@ import {
   ChevronDown,
   ChevronUp,
   MoreVertical,
+  X,
+  ZoomIn,
+  ZoomOut,
   CheckCircle2,
   Clock,
   AlertCircle,
@@ -35,7 +38,14 @@ import {
 import { formatINR, cn } from "@/lib/utils";
 import { DetailedServiceData } from "@/app/actions/client-detailed-services";
 import { RenewalItem } from "@/app/actions/renewals";
-import { fetchServiceVendorsAction } from "@/app/actions/serviceVendors";
+import {
+  fetchServiceVendorsAction,
+  removeVendorAssignmentAction,
+  assignVendorToClientServiceAction,
+  updateVendorAssignmentAction,
+  recordVendorPaymentAction,
+} from "@/app/actions/serviceVendors";
+import { fetchVendorsAction } from "@/app/actions/vendors";
 import { computeServiceFulfillment } from "@/lib/services/fulfillment-workflows";
 import { ServiceFulfillmentTimeline } from "@/components/services/ServiceFulfillmentTimeline";
 import { InlineAssignEmployeeCell } from "@/components/services/InlineAssignEmployeeCell";
@@ -97,13 +107,167 @@ export function ClientDetailedServiceCard({
   const [isHistoryModalOpen, setIsHistoryModalOpen] = useState(false);
   const [isActivityModalOpen, setIsActivityModalOpen] = useState(false);
   const [showRenewalHistory, setShowRenewalHistory] = useState(false);
+  const [previewDoc, setPreviewDoc] = useState<{ fileName: string; fileUrl: string } | null>(null);
+  const [previewZoom, setPreviewZoom] = useState(1);
   const [assignedVendors, setAssignedVendors] = useState<any[]>([]);
+  const [isAssignVendorModalOpen, setIsAssignVendorModalOpen] = useState(false);
+  const [editingAssignment, setEditingAssignment] = useState<any | null>(null);
+  const [vendorCardMenuId, setVendorCardMenuId] = useState<string | null>(null);
+  const [activeVendorsList, setActiveVendorsList] = useState<{ id: string; name: string; category: string | null }[]>([]);
+  const [loadingVendorsList, setLoadingVendorsList] = useState(false);
+  const [assignVendorId, setAssignVendorId] = useState("");
+  const [assignAgreedCost, setAssignAgreedCost] = useState("");
+  const [assignDate, setAssignDate] = useState(() => new Date().toISOString().split("T")[0]);
+  const [assignExpectedDate, setAssignExpectedDate] = useState("");
+  const [assignNotes, setAssignNotes] = useState("");
+  const [assignInitPayAmt, setAssignInitPayAmt] = useState("");
+  const [assignInitPayDate, setAssignInitPayDate] = useState(() => new Date().toISOString().split("T")[0]);
+  const [assignInitPayMethod, setAssignInitPayMethod] = useState("Bank Transfer");
+  const [assignInitPayRef, setAssignInitPayRef] = useState("");
+  const [isSavingVendorAssign, setIsSavingVendorAssign] = useState(false);
+  const [assignVendorError, setAssignVendorError] = useState<string | null>(null);
+
+  const openAssignVendorModal = async (existingAssignment?: any) => {
+    setAssignVendorError(null);
+    setEditingAssignment(existingAssignment || null);
+    setAssignVendorId(existingAssignment?.vendor?.id || existingAssignment?.vendor_id || "");
+    setAssignAgreedCost(
+      existingAssignment ? String(existingAssignment.agreed_cost ?? existingAssignment.vendor_cost ?? 0) : ""
+    );
+    setAssignDate(
+      existingAssignment?.created_at
+        ? new Date(existingAssignment.created_at).toISOString().split("T")[0]
+        : new Date().toISOString().split("T")[0]
+    );
+    setAssignExpectedDate("");
+    setAssignNotes(existingAssignment?.notes || "");
+    setAssignInitPayAmt("");
+    setAssignInitPayDate(new Date().toISOString().split("T")[0]);
+    setAssignInitPayMethod("Bank Transfer");
+    setAssignInitPayRef("");
+    setIsAssignVendorModalOpen(true);
+    setLoadingVendorsList(true);
+    try {
+      const res = await fetchVendorsAction();
+      const list = Array.isArray(res) ? res : res?.data || [];
+      const active = list.filter((v: any) => v.status === "Active");
+      setActiveVendorsList(
+        active.map((v: any) => ({
+          id: v.id,
+          name: v.name,
+          category: v.category || null,
+        }))
+      );
+    } catch {
+      setAssignVendorError("Failed to load active vendors.");
+    } finally {
+      setLoadingVendorsList(false);
+    }
+  };
+
+  const handleSaveInPageVendorAssignment = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setAssignVendorError(null);
+    if (!assignVendorId) {
+      setAssignVendorError("Please select a vendor.");
+      return;
+    }
+    const normalizedCost = Number(String(assignAgreedCost || "0").replace(/,/g, "").trim());
+    if (!Number.isFinite(normalizedCost) || normalizedCost < 0) {
+      setAssignVendorError("Please enter a valid non-negative agreed cost (₹).");
+      return;
+    }
+    const initPay = Number(String(assignInitPayAmt || "0").replace(/,/g, "").trim());
+    if (assignInitPayAmt.trim() !== "" && (!Number.isFinite(initPay) || initPay < 0)) {
+      setAssignVendorError("Initial payment must be a valid non-negative amount.");
+      return;
+    }
+    if (initPay > normalizedCost + 0.01) {
+      setAssignVendorError("Initial payment cannot exceed the agreed vendor cost.");
+      return;
+    }
+
+    if (editingAssignment) {
+      const alreadyPaid = Number(editingAssignment.paid_amount || 0);
+      if (normalizedCost < alreadyPaid - 0.01) {
+        setAssignVendorError(
+          `Agreed cost cannot be less than already paid amount (₹${alreadyPaid.toLocaleString("en-IN")}).`
+        );
+        return;
+      }
+    }
+
+    setIsSavingVendorAssign(true);
+    try {
+      if (editingAssignment) {
+        const fd = new FormData();
+        fd.append("assignment_id", editingAssignment.id);
+        fd.append("vendor_id", assignVendorId);
+        fd.append("agreed_cost", String(normalizedCost));
+        fd.append("payment_status", editingAssignment.payment_status || "Pending");
+        if (assignNotes.trim()) fd.append("notes", assignNotes.trim());
+
+        const res = await updateVendorAssignmentAction(null, fd);
+        if (res.error) {
+          setAssignVendorError(res.error);
+          return;
+        }
+        const refreshed = await fetchServiceVendorsAction(service.id);
+        const list = Array.isArray(refreshed) ? refreshed : refreshed?.data || [];
+        setAssignedVendors(list);
+        setIsAssignVendorModalOpen(false);
+        setEditingAssignment(null);
+        success("Assignment Updated", "Vendor assignment updated successfully.");
+        return;
+      }
+
+      const fd = new FormData();
+      fd.append("client_service_id", service.id);
+      fd.append("vendor_id", assignVendorId);
+      fd.append("agreed_cost", String(normalizedCost));
+      if (assignNotes.trim()) fd.append("notes", assignNotes.trim());
+
+      const res = await assignVendorToClientServiceAction(null, fd);
+      if (res.error) {
+        setAssignVendorError(res.error);
+        return;
+      }
+
+      if (initPay > 0 && res.assignment?.id) {
+        const payRes = await recordVendorPaymentAction({
+          serviceVendorId: res.assignment.id,
+          vendorId: assignVendorId,
+          amount: initPay,
+          paymentDate: assignInitPayDate,
+          paymentMethod: assignInitPayMethod,
+          referenceNumber: assignInitPayRef,
+        });
+        if (payRes.error) {
+          toastError(
+            "Vendor assigned, but initial payment failed",
+            payRes.error
+          );
+        }
+      }
+
+      const refreshed = await fetchServiceVendorsAction(service.id);
+      const list = Array.isArray(refreshed) ? refreshed : refreshed?.data || [];
+      setAssignedVendors(list);
+      setIsAssignVendorModalOpen(false);
+      success("Vendor Assigned", "Vendor assignment saved successfully.");
+    } catch (err: any) {
+      setAssignVendorError(err?.message || "Failed to assign vendor.");
+    } finally {
+      setIsSavingVendorAssign(false);
+    }
+  };
 
   useEffect(() => {
     let active = true;
     if (!service.id) return;
-    fetchServiceVendorsAction(service.id).then((rows) => {
-      if (active && Array.isArray(rows)) setAssignedVendors(rows);
+    fetchServiceVendorsAction(service.id).then((res) => {
+      const list = Array.isArray(res) ? res : res?.data || [];
+      if (active) setAssignedVendors(list);
     });
     return () => {
       active = false;
@@ -374,6 +538,87 @@ export function ClientDetailedServiceCard({
                   </button>
                 </>
               )}
+              <div className="my-1 border-t border-slate-100" />
+              {assignedVendors.length === 0 ? (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setIsMenuOpen(false);
+                    openAssignVendorModal();
+                  }}
+                  className="w-full px-3.5 py-2 text-left text-slate-700 hover:bg-slate-50 flex items-center gap-2 font-medium cursor-pointer"
+                >
+                  <Briefcase size={14} className="text-[#0481A2]" />
+                  <span>Assign Vendor</span>
+                </button>
+              ) : (
+                <>
+                  <Link
+                    href={`/vendors/${assignedVendors[0]?.vendor?.id || assignedVendors[0]?.vendor_id}`}
+                    onClick={() => setIsMenuOpen(false)}
+                    className="w-full px-3.5 py-2 text-left text-slate-700 hover:bg-slate-50 flex items-center gap-2 font-medium"
+                  >
+                    <ExternalLink size={14} className="text-[#0481A2]" />
+                    <span>View Vendor Details</span>
+                  </Link>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setIsMenuOpen(false);
+                      openAssignVendorModal();
+                    }}
+                    className="w-full px-3.5 py-2 text-left text-slate-700 hover:bg-slate-50 flex items-center gap-2 font-medium cursor-pointer"
+                  >
+                    <Briefcase size={14} className="text-[#0481A2]" />
+                    <span>Change / Assign Another Vendor</span>
+                  </button>
+                  <Link
+                    href={`/vendors/${assignedVendors[0]?.vendor?.id || assignedVendors[0]?.vendor_id}`}
+                    onClick={() => setIsMenuOpen(false)}
+                    className="w-full px-3.5 py-2 text-left text-slate-700 hover:bg-slate-50 flex items-center gap-2 font-medium"
+                  >
+                    <CreditCard size={14} className="text-[#0481A2]" />
+                    <span>Record Vendor Payment</span>
+                  </Link>
+                  <Link
+                    href={`/vendors/${assignedVendors[0]?.vendor?.id || assignedVendors[0]?.vendor_id}`}
+                    onClick={() => setIsMenuOpen(false)}
+                    className="w-full px-3.5 py-2 text-left text-slate-700 hover:bg-slate-50 flex items-center gap-2 font-medium"
+                  >
+                    <Clock size={14} className="text-[#0481A2]" />
+                    <span>View Vendor Payment History</span>
+                  </Link>
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      setIsMenuOpen(false);
+                      const primary = assignedVendors[0];
+                      if (!primary) return;
+                      if (Number(primary.paid_amount || 0) > 0) {
+                        toastError(
+                          "Cannot remove assignment",
+                          "Vendor payments have already been recorded. Reverse payments on the Vendor Detail page first."
+                        );
+                        return;
+                      }
+                      if (!confirm("Remove this vendor assignment?")) return;
+                      const res = await removeVendorAssignmentAction(primary.id);
+                      if (res.error) {
+                        toastError("Failed to remove assignment", res.error);
+                        return;
+                      }
+                      const refreshed = await fetchServiceVendorsAction(service.id);
+                      const list = Array.isArray(refreshed) ? refreshed : refreshed?.data || [];
+                      setAssignedVendors(list);
+                      success("Assignment removed", "Vendor assignment has been removed.");
+                    }}
+                    className="w-full px-3.5 py-2 text-left text-rose-600 hover:bg-rose-50 flex items-center gap-2 font-medium cursor-pointer"
+                  >
+                    <Trash2 size={14} className="text-rose-600" />
+                    <span>Remove Vendor Assignment</span>
+                  </button>
+                </>
+              )}
             </PortalDropdown>
           </div>
         </div>
@@ -515,10 +760,12 @@ export function ClientDetailedServiceCard({
             );
           })()}
 
-          {/* Top 3-Column Layout: Commercial Details, Fulfillment Progress, Payment Summary */}
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch">
-            {/* A. Service & Commercial Details (4 Cols) */}
-            <div className="lg:col-span-4 bg-slate-50/70 border border-slate-200/80 rounded-2xl p-6 shadow-2xs space-y-4 text-xs flex flex-col justify-between">
+          {/* Top 2-Column Layout: Left (Commercial Details + Vendor Assignment), Right (Fulfillment Progress + Payment Summary) */}
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+            {/* LEFT COLUMN */}
+            <div className="lg:col-span-5 flex flex-col gap-6">
+              {/* A. Service & Commercial Details */}
+              <div className="bg-slate-50/70 border border-slate-200/80 rounded-2xl p-6 shadow-2xs space-y-4 text-xs">
               <div>
                 <div className="flex items-center gap-2 pb-3 border-b border-slate-200/80">
                   <Briefcase size={15} className="text-[#0481A2]" />
@@ -571,52 +818,56 @@ export function ClientDetailedServiceCard({
                     <strong className="font-bold text-slate-900 text-sm font-sans font-number">{formatINR(service.totalServiceValue)}</strong>
                   </div>
                 </div>
+
+                <div className="space-y-2 pt-3 border-t border-slate-200/60">
+                  <div className="flex items-center justify-between">
+                    <span className="text-slate-500">Assigned To</span>
+                    <InlineAssignEmployeeCell
+                      serviceId={service.id}
+                      clientId={service.clientId}
+                      assignedEmployeeId={service.assignedEmployeeId}
+                      assignedEmployeeName={service.assignedEmployeeName}
+                      editable={canEdit}
+                      onUpdated={() => onRefresh?.()}
+                    />
+                  </div>
+                  {service.startDate && (
+                    <div className="flex items-center justify-between">
+                      <span className="text-slate-500">Start Date</span>
+                      <span className="font-medium text-slate-700 font-sans font-number">
+                        {new Date(service.startDate).toLocaleDateString("en-IN", {
+                          day: "2-digit",
+                          month: "short",
+                          year: "numeric",
+                        })}
+                      </span>
+                    </div>
+                  )}
+                  <div className="flex items-center justify-between">
+                    <span className="text-slate-500">Target Completion</span>
+                    <TargetDateCell
+                      serviceId={service.id}
+                      clientId={service.clientId}
+                      initialDate={service.expectedCompletionDate}
+                      isCompleted={service.serviceStatus === "Completed"}
+                      editable={canEdit}
+                      onDateUpdated={() => onRefresh?.()}
+                    />
+                  </div>
+                </div>
+              </div>
               </div>
 
-              <div className="space-y-2 pt-2 border-t border-slate-200/60">
-                <div className="flex items-center justify-between">
-                  <span className="text-slate-500">Assigned To</span>
-                  <InlineAssignEmployeeCell
-                    serviceId={service.id}
-                    clientId={service.clientId}
-                    assignedEmployeeId={service.assignedEmployeeId}
-                    assignedEmployeeName={service.assignedEmployeeName}
-                    editable={canEdit}
-                    onUpdated={() => onRefresh?.()}
-                  />
-                </div>
-                {service.startDate && (
-                  <div className="flex items-center justify-between">
-                    <span className="text-slate-500">Start Date</span>
-                    <span className="font-medium text-slate-700 font-sans font-number">
-                      {new Date(service.startDate).toLocaleDateString("en-IN", {
-                        day: "2-digit",
-                        month: "short",
-                        year: "numeric",
-                      })}
-                    </span>
-                  </div>
-                )}
-                <div className="flex items-center justify-between">
-                  <span className="text-slate-500">Target Completion</span>
-                  <TargetDateCell
-                    serviceId={service.id}
-                    clientId={service.clientId}
-                    initialDate={service.expectedCompletionDate}
-                    isCompleted={service.serviceStatus === "Completed"}
-                    editable={canEdit}
-                    onDateUpdated={() => onRefresh?.()}
-                  />
-                </div>
-              </div>
             </div>
 
-            {/* B. Fulfillment Progress (5 Cols) */}
-            <div
-              onClick={() => onManageStage?.(service.id)}
-              className="lg:col-span-5 bg-slate-50/70 border border-slate-200/80 rounded-2xl p-6 shadow-2xs flex flex-col justify-between cursor-pointer hover:border-sky-300 hover:shadow-xs transition-all group"
-              title="Click to manage fulfillment stages"
-            >
+            {/* RIGHT COLUMN */}
+            <div className="lg:col-span-7 flex flex-col gap-6">
+              {/* B. Fulfillment Progress */}
+              <div
+                onClick={() => onManageStage?.(service.id)}
+                className="bg-slate-50/70 border border-slate-200/80 rounded-2xl p-6 shadow-2xs flex flex-col justify-between cursor-pointer hover:border-sky-300 hover:shadow-xs transition-all group"
+                title="Click to manage fulfillment stages"
+              >
               <div>
                 <div className="flex items-center justify-between pb-3 border-b border-slate-200/80">
                   <div className="flex items-center gap-2">
@@ -651,8 +902,8 @@ export function ClientDetailedServiceCard({
               </div>
             </div>
 
-            {/* C. Payment Summary (3 Cols) */}
-            <div className="lg:col-span-3 bg-slate-50/70 border border-slate-200/80 rounded-2xl p-6 shadow-2xs flex flex-col justify-between">
+            {/* C. Payment Summary */}
+            <div className="bg-slate-50/70 border border-slate-200/80 rounded-2xl p-6 shadow-2xs flex flex-col justify-between">
               <div>
                 <div className="flex items-center gap-2 pb-3 border-b border-slate-200/80">
                   <CreditCard size={15} className="text-[#0481A2]" />
@@ -706,12 +957,202 @@ export function ClientDetailedServiceCard({
                 </strong>
               </div>
             </div>
+            </div>
           </div>
 
-          {/* Middle Row: Invoice & Payment History, Documents, Next Action */}
-          <div className="grid grid-cols-1 md:grid-cols-12 gap-6 items-stretch">
-            {/* D. Invoice & Payment History (5 Cols) */}
-            <div className="md:col-span-5 bg-white border border-slate-200/80 rounded-2xl p-6 shadow-2xs space-y-4 flex flex-col justify-between">
+          {/* Row 2: Vendor Assignment (5 Cols) + Invoice & Payment History (7 Cols) */}
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+            <div className="lg:col-span-5">
+              {/* Separate Vendor Assignment Card */}
+              <div className="bg-white border border-slate-200/80 rounded-2xl overflow-visible shadow-2xs">
+                <div className="px-3.5 py-2.5 bg-slate-100/70 border-b border-slate-200 flex items-center justify-between">
+                  <div className="flex items-center gap-2">
+                    <Briefcase size={14} className="text-[#0481A2]" />
+                    <span className="font-bold text-slate-900 text-xs">Vendor Assignment</span>
+                  </div>
+                  <span
+                    className={`px-2 py-0.5 rounded-full text-[10px] font-semibold ${
+                      assignedVendors.length > 0
+                        ? "bg-emerald-50 text-emerald-700 border border-emerald-200"
+                        : "bg-slate-100 text-slate-500 border border-slate-200"
+                    }`}
+                  >
+                    {assignedVendors.length > 0 ? "Assigned" : "Not Assigned"}
+                  </span>
+                </div>
+
+                {assignedVendors.length === 0 ? (
+                  <div className="p-3.5 flex items-center justify-between gap-3 text-xs">
+                    <span className="text-slate-500">No vendor assigned to this service yet.</span>
+                    <button
+                      type="button"
+                      onClick={openAssignVendorModal}
+                      className="px-2.5 py-1 rounded-lg bg-[#0481A2] hover:bg-[#036c88] text-white text-[11px] font-semibold shrink-0 cursor-pointer"
+                    >
+                      Assign Vendor
+                    </button>
+                  </div>
+                ) : (
+                  <div className="divide-y divide-slate-200/80">
+                    {assignedVendors.map((av: any) => {
+                      const agreed = Number(av.agreed_cost ?? 0);
+                      const paid = Number(av.paid_amount ?? 0);
+                      const outstanding = Math.max(0, agreed - paid);
+                      const statusLabel =
+                        agreed > 0 && paid >= agreed - 0.01
+                          ? "Fully Paid"
+                          : paid > 0
+                            ? "Partially Paid"
+                            : "Unpaid";
+                      const assignedDate = av.created_at
+                        ? new Date(av.created_at).toLocaleDateString("en-GB", {
+                            day: "2-digit",
+                            month: "short",
+                            year: "numeric",
+                          })
+                        : "—";
+                      return (
+                        <div key={av.id} className="p-3.5 bg-white space-y-3 text-xs">
+                          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+                            <div className="flex items-center gap-2.5">
+                              <div className="w-8 h-8 rounded-lg bg-cyan-50 border border-cyan-100 text-[#0481A2] flex items-center justify-center shrink-0">
+                                <Briefcase size={14} />
+                              </div>
+                              <div>
+                                <Link
+                                  href={`/vendors/${av.vendor?.id || av.vendor_id}`}
+                                  className="font-bold text-slate-900 hover:text-[#0481A2] hover:underline"
+                                >
+                                  {av.vendor?.name || "Vendor"}
+                                </Link>
+                                <p className="text-[11px] text-slate-500">
+                                  {av.vendor?.category || "General"}
+                                </p>
+                              </div>
+                            </div>
+                            <div className="flex items-start gap-2">
+                              <div className="text-[11px] text-slate-500 sm:text-right space-y-0.5">
+                                <p>
+                                  Assigned on: <strong className="text-slate-700">{assignedDate}</strong>
+                                </p>
+                                <p>
+                                  Contact:{" "}
+                                  <strong className="text-slate-700">
+                                    {av.vendor?.contact_person || "—"}
+                                    {av.vendor?.phone ? ` (${av.vendor.phone})` : ""}
+                                  </strong>
+                                </p>
+                              </div>
+                              <div className="relative">
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    setVendorCardMenuId((prev) => (prev === av.id ? null : av.id))
+                                  }
+                                  className="p-1 rounded-md text-slate-400 hover:text-slate-700 hover:bg-slate-100 cursor-pointer"
+                                  title="Vendor Actions"
+                                >
+                                  <MoreVertical size={14} />
+                                </button>
+                                {vendorCardMenuId === av.id && (
+                                  <div className="absolute right-0 mt-1 w-44 bg-white rounded-xl shadow-lg border border-slate-200 py-1 z-[999] text-xs">
+                                    <button
+                                      type="button"
+                                      onClick={() => {
+                                        setVendorCardMenuId(null);
+                                        openAssignVendorModal(av);
+                                      }}
+                                      className="w-full px-3 py-1.5 text-left text-slate-700 hover:bg-slate-50 font-medium cursor-pointer"
+                                    >
+                                      Edit Assignment
+                                    </button>
+                                    <button
+                                      type="button"
+                                      onClick={() => {
+                                        setVendorCardMenuId(null);
+                                        openAssignVendorModal(av);
+                                      }}
+                                      className="w-full px-3 py-1.5 text-left text-slate-700 hover:bg-slate-50 font-medium cursor-pointer"
+                                    >
+                                      Change Vendor
+                                    </button>
+                                    <Link
+                                      href={`/vendors/${av.vendor?.id || av.vendor_id}`}
+                                      onClick={() => setVendorCardMenuId(null)}
+                                      className="block w-full px-3 py-1.5 text-left text-slate-700 hover:bg-slate-50 font-medium"
+                                    >
+                                      View Vendor Details
+                                    </Link>
+                                    <button
+                                      type="button"
+                                      onClick={async () => {
+                                        setVendorCardMenuId(null);
+                                        if (paid > 0) {
+                                          toastError(
+                                            "Cannot remove assignment",
+                                            "Vendor payments exist. Reverse payments on the Vendor Detail page first."
+                                          );
+                                          return;
+                                        }
+                                        if (!confirm("Remove this vendor assignment?")) return;
+                                        const res = await removeVendorAssignmentAction(av.id);
+                                        if (res.error) {
+                                          toastError("Failed to remove assignment", res.error);
+                                          return;
+                                        }
+                                        const refreshed = await fetchServiceVendorsAction(service.id);
+                                        const list = Array.isArray(refreshed) ? refreshed : refreshed?.data || [];
+                                        setAssignedVendors(list);
+                                        success("Assignment removed", "Vendor assignment has been removed.");
+                                      }}
+                                      className="w-full px-3 py-1.5 text-left text-rose-600 hover:bg-rose-50 font-medium cursor-pointer"
+                                    >
+                                      Remove Assignment
+                                    </button>
+                                  </div>
+                                )}
+                              </div>
+                            </div>
+                          </div>
+
+                          <div className="grid grid-cols-3 gap-2 pt-2 border-t border-slate-100">
+                            <div>
+                              <p className="text-[10px] text-slate-500">Agreed Cost</p>
+                              <p className="font-bold text-slate-900 font-number">{formatINR(agreed)}</p>
+                            </div>
+                            <div>
+                              <p className="text-[10px] text-slate-500">Paid</p>
+                              <p className="font-bold text-emerald-700 font-number">{formatINR(paid)}</p>
+                            </div>
+                            <div>
+                              <p className="text-[10px] text-slate-500">Outstanding</p>
+                              <p className="font-bold text-rose-700 font-number">{formatINR(outstanding)}</p>
+                            </div>
+                          </div>
+
+                          <div className="flex items-center justify-between pt-2 border-t border-slate-100 text-[11px]">
+                            <span className="text-slate-500">Payment Status</span>
+                            <span
+                              className={`px-2 py-0.5 rounded-full font-semibold ${
+                                statusLabel === "Fully Paid"
+                                  ? "bg-emerald-50 text-emerald-700"
+                                  : statusLabel === "Partially Paid"
+                                    ? "bg-amber-50 text-amber-700"
+                                    : "bg-slate-100 text-slate-600"
+                              }`}
+                            >
+                              {statusLabel}
+                            </span>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+            </div>
+            {/* D. Invoice & Payment History (7 Cols) */}
+            <div className="lg:col-span-7 bg-white border border-slate-200/80 rounded-2xl p-6 shadow-2xs space-y-4 flex flex-col justify-between">
               <div>
                 <div className="flex items-center justify-between pb-3 border-b border-slate-100">
                   <div className="flex items-center gap-2">
@@ -809,8 +1250,12 @@ export function ClientDetailedServiceCard({
               </div>
             </div>
 
-            {/* E. Documents (4 Cols) */}
-            <div className="md:col-span-4 bg-white border border-slate-200/80 rounded-2xl p-6 shadow-2xs space-y-4 flex flex-col justify-between">
+          </div>
+
+          {/* Row 3: Documents (58%) + Next Action (42%) */}
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+              {/* E. Documents (7 Cols) */}
+              <div className="lg:col-span-7 bg-white border border-slate-200/80 rounded-2xl p-6 shadow-2xs space-y-4 flex flex-col justify-between">
               <div>
                 <div className="flex items-center justify-between pb-3 border-b border-slate-100">
                   <div className="flex items-center gap-2">
@@ -859,14 +1304,27 @@ export function ClientDetailedServiceCard({
                             Received
                           </span>
                           {doc.fileUrl && (
-                            <button
-                              type="button"
-                              onClick={() => handleDownloadDocument(doc.fileUrl, doc.fileName)}
-                              className="p-1 text-slate-500 hover:text-[#0481A2] hover:bg-sky-50 rounded transition-colors cursor-pointer"
-                              title="Download document"
-                            >
-                              <Download size={13} />
-                            </button>
+                            <>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setPreviewZoom(1);
+                                  setPreviewDoc({ fileName: doc.fileName, fileUrl: doc.fileUrl });
+                                }}
+                                className="p-1 text-slate-500 hover:text-[#0481A2] hover:bg-sky-50 rounded transition-colors cursor-pointer"
+                                title="Preview document"
+                              >
+                                <Eye size={13} />
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => handleDownloadDocument(doc.fileUrl, doc.fileName)}
+                                className="p-1 text-slate-500 hover:text-[#0481A2] hover:bg-sky-50 rounded transition-colors cursor-pointer"
+                                title="Download document"
+                              >
+                                <Download size={13} />
+                              </button>
+                            </>
                           )}
                           <button
                             type="button"
@@ -889,8 +1347,8 @@ export function ClientDetailedServiceCard({
               </div>
             </div>
 
-            {/* F. Next Action (3 Cols) */}
-            <div className="md:col-span-3 bg-white border border-slate-200/80 rounded-2xl p-6 shadow-2xs flex flex-col justify-between">
+            {/* F. Next Action (5 Cols) */}
+            <div className="lg:col-span-5 bg-white border border-slate-200/80 rounded-2xl p-6 shadow-2xs flex flex-col justify-between">
               <div>
                 <div className="flex items-center gap-2 pb-3 border-b border-slate-100">
                   <Clock size={15} className="text-[#0481A2]" />
@@ -976,73 +1434,309 @@ export function ClientDetailedServiceCard({
               )}
             </div>
           </div>
+        </div>
+      )}
 
-          {/* Assigned Vendors & External Costs */}
-          {assignedVendors.length > 0 && (
-            <div className="rounded-2xl border border-slate-200 bg-white overflow-hidden shadow-2xs">
-              <div className="px-5 py-3 bg-slate-50/80 border-b border-slate-200 flex items-center justify-between">
-                <div className="flex items-center gap-2">
-                  <Briefcase size={14} className="text-[#0481A2]" />
-                  <span className="font-bold text-slate-900 text-xs">
-                    Assigned Vendors &amp; External Costs ({assignedVendors.length})
-                  </span>
+      {/* Document Preview Modal */}
+      {previewDoc && (() => {
+        const ext = previewDoc.fileName.split(".").pop()?.toLowerCase() || "";
+        const isPdf = ext === "pdf";
+        const isImage = ["png", "jpg", "jpeg", "webp", "gif", "svg"].includes(ext);
+        return (
+          <div
+            className="fixed inset-0 z-[9999] bg-slate-900/70 backdrop-blur-xs flex items-center justify-center p-4"
+            onClick={() => setPreviewDoc(null)}
+          >
+            <div
+              className="bg-white rounded-2xl shadow-2xl border border-slate-200 w-[92vw] max-w-5xl h-[86vh] flex flex-col overflow-hidden"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div className="px-5 py-3.5 border-b border-slate-200 flex items-center justify-between bg-slate-50/80 shrink-0">
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <FileText size={16} className="text-[#0481A2] shrink-0" />
+                  <h3 className="text-sm font-bold text-slate-900 truncate">
+                    {previewDoc.fileName}
+                  </h3>
                 </div>
-                <Link
-                  href="/vendors"
-                  className="text-[11px] font-semibold text-[#0481A2] hover:underline inline-flex items-center gap-1"
-                >
-                  <span>View Vendors</span>
-                  <ExternalLink size={10} />
-                </Link>
+                <div className="flex items-center gap-2 shrink-0">
+                  {isImage && (
+                    <div className="flex items-center gap-1 mr-2 bg-white border border-slate-200 rounded-lg px-1.5 py-0.5">
+                      <button
+                        type="button"
+                        onClick={() => setPreviewZoom((z) => Math.max(0.5, z - 0.25))}
+                        className="p-1 text-slate-600 hover:text-slate-900 cursor-pointer"
+                        title="Zoom out"
+                      >
+                        <ZoomOut size={14} />
+                      </button>
+                      <span className="text-[11px] font-semibold text-slate-700 min-w-[40px] text-center">
+                        {Math.round(previewZoom * 100)}%
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => setPreviewZoom((z) => Math.min(3, z + 0.25))}
+                        className="p-1 text-slate-600 hover:text-slate-900 cursor-pointer"
+                        title="Zoom in"
+                      >
+                        <ZoomIn size={14} />
+                      </button>
+                    </div>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => handleDownloadDocument(previewDoc.fileUrl, previewDoc.fileName)}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#0481A2] hover:bg-[#036c88] text-white text-xs font-semibold cursor-pointer"
+                  >
+                    <Download size={13} />
+                    <span>Download</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setPreviewDoc(null)}
+                    className="p-1.5 text-slate-400 hover:text-slate-700 rounded-lg hover:bg-slate-100 cursor-pointer"
+                    title="Close"
+                  >
+                    <X size={16} />
+                  </button>
+                </div>
               </div>
-              <div className="overflow-x-auto">
-                <table className="w-full text-left text-xs border-collapse">
-                  <thead>
-                    <tr className="bg-slate-50 text-slate-600 font-semibold border-b border-slate-200 text-[11px]">
-                      <th className="py-2 px-4">Vendor</th>
-                      <th className="py-2 px-4">Work Description</th>
-                      <th className="py-2 px-4 text-right">Agreed Cost</th>
-                      <th className="py-2 px-4 text-right">Paid</th>
-                      <th className="py-2 px-4 text-right">Remaining</th>
-                      <th className="py-2 px-4 text-center">Payment Status</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-slate-100">
-                    {assignedVendors.map((v: any) => {
-                      const vendorObj = Array.isArray(v.vendor) ? v.vendor[0] : v.vendor;
-                      const agreed = Number(v.vendor_cost) || 0;
-                      const paid = Number(v.paid_amount) || 0;
-                      const remaining = Math.max(0, agreed - paid);
-                      return (
-                        <tr key={v.id} className="hover:bg-slate-50/60">
-                          <td className="py-2 px-4 font-semibold text-slate-800">
-                            {vendorObj?.vendor_name || "Vendor"}
-                          </td>
-                          <td className="py-2 px-4 text-slate-600">
-                            {v.work_description || v.notes || "-"}
-                          </td>
-                          <td className="py-2 px-4 text-right font-mono font-semibold text-slate-900">
-                            {formatINR(agreed)}
-                          </td>
-                          <td className="py-2 px-4 text-right font-mono font-semibold text-emerald-700">
-                            {formatINR(paid)}
-                          </td>
-                          <td className="py-2 px-4 text-right font-mono font-semibold text-rose-600">
-                            {formatINR(remaining)}
-                          </td>
-                          <td className="py-2 px-4 text-center">
-                            <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-slate-100 text-slate-700 border border-slate-200">
-                              {v.payment_status || "Unpaid"}
-                            </span>
-                          </td>
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
+
+              <div className="flex-1 bg-slate-100 overflow-auto flex items-center justify-center p-4">
+                {isPdf ? (
+                  <iframe
+                    src={previewDoc.fileUrl}
+                    title={previewDoc.fileName}
+                    className="w-full h-full rounded-lg border border-slate-200 bg-white"
+                  />
+                ) : isImage ? (
+                  <img
+                    src={previewDoc.fileUrl}
+                    alt={previewDoc.fileName}
+                    style={{ transform: `scale(${previewZoom})`, transformOrigin: "center center" }}
+                    className="max-w-full max-h-full object-contain rounded-lg shadow-sm transition-transform duration-150"
+                  />
+                ) : (
+                  <div className="bg-white rounded-2xl border border-slate-200 p-8 text-center max-w-md space-y-3 shadow-xs">
+                    <FileText size={36} className="mx-auto text-slate-300" />
+                    <p className="text-sm font-bold text-slate-900 truncate">{previewDoc.fileName}</p>
+                    <p className="text-xs text-slate-500">
+                      Preview is unavailable for <span className="uppercase font-semibold">.{ext || "file"}</span> files.
+                    </p>
+                    <button
+                      type="button"
+                      onClick={() => handleDownloadDocument(previewDoc.fileUrl, previewDoc.fileName)}
+                      className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-[#0481A2] hover:bg-[#036c88] text-white text-xs font-semibold cursor-pointer"
+                    >
+                      <Download size={14} />
+                      <span>Download to View</span>
+                    </button>
+                  </div>
+                )}
               </div>
             </div>
-          )}
+          </div>
+        );
+      })()}
+
+      {/* In-Page Assign Vendor Modal */}
+      {isAssignVendorModalOpen && (
+        <div
+          className="fixed inset-0 z-[9999] bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4"
+          onClick={() => !isSavingVendorAssign && setIsAssignVendorModalOpen(false)}
+        >
+          <div
+            className="bg-white rounded-2xl shadow-2xl border border-slate-200 w-full max-w-lg overflow-hidden"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="px-6 py-4 border-b border-slate-100 flex items-center justify-between bg-slate-50/70">
+              <div>
+                <h3 className="text-sm font-bold text-slate-900">
+                  {editingAssignment ? "Edit Vendor Assignment" : "Assign Vendor"}
+                </h3>
+                <p className="text-[11px] text-slate-500">
+                  {clientName ? `${clientName} • ` : ""}{service.serviceName}
+                </p>
+              </div>
+              <button
+                type="button"
+                disabled={isSavingVendorAssign}
+                onClick={() => setIsAssignVendorModalOpen(false)}
+                className="text-slate-400 hover:text-slate-600 p-1 rounded-lg cursor-pointer"
+              >
+                <X size={16} />
+              </button>
+            </div>
+
+            <form onSubmit={handleSaveInPageVendorAssignment} className="p-6 space-y-4 text-xs">
+              {assignVendorError && (
+                <div className="p-3 rounded-lg bg-rose-50 border border-rose-200 text-rose-700 font-medium">
+                  {assignVendorError}
+                </div>
+              )}
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block font-semibold text-slate-700 mb-1">
+                    Select Vendor <span className="text-rose-500">*</span>
+                  </label>
+                  <select
+                    required
+                    disabled={loadingVendorsList}
+                    value={assignVendorId}
+                    onChange={(e) => setAssignVendorId(e.target.value)}
+                    className="w-full px-3 py-2 border border-slate-200 rounded-lg bg-white focus:outline-none focus:border-[#0481A2]"
+                  >
+                    <option value="">
+                      {loadingVendorsList
+                        ? "Loading active vendors..."
+                        : activeVendorsList.length === 0
+                          ? "No active vendors found"
+                          : "Select vendor..."}
+                    </option>
+                    {activeVendorsList.map((v) => (
+                      <option key={v.id} value={v.id}>
+                        {v.name}{v.category ? ` (${v.category})` : ""}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div>
+                  <label className="block font-semibold text-slate-700 mb-1">
+                    Agreed Vendor Cost (₹) <span className="text-rose-500">*</span>
+                  </label>
+                  <input
+                    type="number"
+                    min="0"
+                    step="0.01"
+                    required
+                    value={assignAgreedCost}
+                    onChange={(e) => setAssignAgreedCost(e.target.value)}
+                    placeholder="0"
+                    className="w-full px-3 py-2 border border-slate-200 rounded-lg bg-white focus:outline-none focus:border-[#0481A2]"
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block font-semibold text-slate-700 mb-1">
+                    Assignment Date <span className="text-rose-500">*</span>
+                  </label>
+                  <input
+                    type="date"
+                    required
+                    value={assignDate}
+                    onChange={(e) => setAssignDate(e.target.value)}
+                    className="w-full px-3 py-2 border border-slate-200 rounded-lg bg-white focus:outline-none focus:border-[#0481A2]"
+                  />
+                </div>
+                <div>
+                  <label className="block font-semibold text-slate-700 mb-1">
+                    Expected Completion Date
+                  </label>
+                  <input
+                    type="date"
+                    value={assignExpectedDate}
+                    onChange={(e) => setAssignExpectedDate(e.target.value)}
+                    className="w-full px-3 py-2 border border-slate-200 rounded-lg bg-white focus:outline-none focus:border-[#0481A2]"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="block font-semibold text-slate-700 mb-1">
+                  Vendor Notes / Scope of Work
+                </label>
+                <input
+                  type="text"
+                  value={assignNotes}
+                  onChange={(e) => setAssignNotes(e.target.value)}
+                  placeholder="Scope of work or agreed terms..."
+                  className="w-full px-3 py-2 border border-slate-200 rounded-lg bg-white focus:outline-none focus:border-[#0481A2]"
+                />
+              </div>
+
+              <div className="p-3 rounded-xl bg-slate-50 border border-slate-200/80 space-y-2.5">
+                <p className="text-[11px] font-bold text-slate-700">
+                  Initial Vendor Payment (Optional)
+                </p>
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                  <div>
+                    <label className="block text-[10px] font-medium text-slate-600 mb-1">
+                      Amount (₹)
+                    </label>
+                    <input
+                      type="number"
+                      min="0"
+                      step="0.01"
+                      value={assignInitPayAmt}
+                      onChange={(e) => setAssignInitPayAmt(e.target.value)}
+                      placeholder="0"
+                      className="w-full px-2.5 py-1.5 border border-slate-200 rounded-lg bg-white text-xs"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[10px] font-medium text-slate-600 mb-1">
+                      Date
+                    </label>
+                    <input
+                      type="date"
+                      value={assignInitPayDate}
+                      onChange={(e) => setAssignInitPayDate(e.target.value)}
+                      className="w-full px-2.5 py-1.5 border border-slate-200 rounded-lg bg-white text-xs"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[10px] font-medium text-slate-600 mb-1">
+                      Method
+                    </label>
+                    <select
+                      value={assignInitPayMethod}
+                      onChange={(e) => setAssignInitPayMethod(e.target.value)}
+                      className="w-full px-2.5 py-1.5 border border-slate-200 rounded-lg bg-white text-xs"
+                    >
+                      <option value="Bank Transfer">Bank Transfer</option>
+                      <option value="UPI">UPI</option>
+                      <option value="Cash">Cash</option>
+                      <option value="Cheque">Cheque</option>
+                      <option value="Card">Card</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label className="block text-[10px] font-medium text-slate-600 mb-1">
+                      Reference No.
+                    </label>
+                    <input
+                      type="text"
+                      value={assignInitPayRef}
+                      onChange={(e) => setAssignInitPayRef(e.target.value)}
+                      placeholder="UTR / Ref"
+                      className="w-full px-2.5 py-1.5 border border-slate-200 rounded-lg bg-white text-xs"
+                    />
+                  </div>
+                </div>
+              </div>
+
+              <div className="flex justify-end gap-2 pt-2 border-t border-slate-100">
+                <button
+                  type="button"
+                  disabled={isSavingVendorAssign}
+                  onClick={() => setIsAssignVendorModalOpen(false)}
+                  className="px-4 py-2 rounded-lg border border-slate-200 text-slate-700 font-semibold hover:bg-slate-50 cursor-pointer"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={isSavingVendorAssign}
+                  className="px-4 py-2 rounded-lg bg-[#0481A2] hover:bg-[#036c88] text-white font-semibold disabled:opacity-50 cursor-pointer"
+                >
+                  {isSavingVendorAssign ? "Saving..." : editingAssignment ? "Save Changes" : "Save Assignment"}
+                </button>
+              </div>
+            </form>
+          </div>
         </div>
       )}
 

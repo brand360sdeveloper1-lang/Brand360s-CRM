@@ -46,7 +46,30 @@ export async function fetchServiceVendorsAction(clientServiceId: string) {
       return { data: [], error: error.message };
     }
 
-    return { data: data || [], error: null };
+    const rows = data || [];
+    const assignmentIds = rows.map((r: any) => r.id).filter(Boolean);
+    const paidByAssignment: Record<string, number> = {};
+
+    if (assignmentIds.length > 0) {
+      const { data: vPayments } = await supabase
+        .from("vendor_payments")
+        .select("service_vendor_id, amount, payment_status")
+        .in("service_vendor_id", assignmentIds);
+
+      for (const p of vPayments || []) {
+        if (p.payment_status === "Reversed") continue;
+        paidByAssignment[p.service_vendor_id] =
+          (paidByAssignment[p.service_vendor_id] || 0) + Number(p.amount || 0);
+      }
+    }
+
+    return {
+      data: rows.map((r: any) => ({
+        ...r,
+        paid_amount: paidByAssignment[r.id] || 0,
+      })),
+      error: null,
+    };
   } catch (err: any) {
     return { data: [], error: err.message || "Failed to load vendor assignments." };
   }
@@ -180,6 +203,7 @@ export async function updateVendorAssignmentAction(
   if (!user) return { error: "Authentication required." };
 
   const assignmentId = formData.get("assignment_id") as string;
+  const newVendorId = (formData.get("vendor_id") as string)?.trim() || null;
   const agreedCostRaw = formData.get("agreed_cost") as string;
   const paymentStatus = (formData.get("payment_status") as string) || "Pending";
   const notes = (formData.get("notes") as string)?.trim() || null;
@@ -230,13 +254,18 @@ export async function updateVendorAssignmentAction(
     return { error: "Unauthorized: You can only edit assignments for your assigned clients." };
   }
 
+  const updatePayload: Record<string, any> = {
+    agreed_cost: agreedCost,
+    payment_status: paymentStatus,
+    notes,
+  };
+  if (newVendorId) {
+    updatePayload.vendor_id = newVendorId;
+  }
+
   const { data, error } = await supabase
     .from("service_vendors")
-    .update({
-      agreed_cost: agreedCost,
-      payment_status: paymentStatus,
-      notes,
-    })
+    .update(updatePayload)
     .eq("id", assignmentId)
     .select()
     .single();
