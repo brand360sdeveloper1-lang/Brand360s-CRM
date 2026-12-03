@@ -1,6 +1,7 @@
 "use client";
 
-import React, { createContext, useContext, useState, useCallback } from "react";
+import React, { createContext, useContext, useState, useCallback, useEffect } from "react";
+import { createPortal } from "react-dom";
 import { CheckCircle2, AlertCircle, Info, X } from "lucide-react";
 
 export type ToastType = "success" | "error" | "info";
@@ -56,12 +57,20 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
     [addToast, success, error, info]
   );
 
+  const [mounted, setMounted] = useState(false);
+  useEffect(() => {
+    setMounted(true);
+  }, []);
+
   return (
     <ToastContext.Provider value={toastValue}>
       {children}
       {/* Toast Notification Container */}
-      <div className="fixed bottom-4 right-4 z-[9999] flex flex-col gap-2 max-w-sm w-full pointer-events-none">
-        {toasts.map((t) => (
+      {mounted &&
+        typeof document !== "undefined" &&
+        createPortal(
+          <div className="fixed bottom-4 right-4 z-[100000] flex flex-col gap-2 max-w-sm w-full pointer-events-none">
+            {toasts.map((t) => (
           <div
             key={t.id}
             className={`pointer-events-auto flex items-start gap-3 p-3.5 rounded-xl border shadow-lg transition-all animate-in slide-in-from-bottom-2 ${
@@ -90,8 +99,10 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
               <X size={14} />
             </button>
           </div>
-        ))}
-      </div>
+            ))}
+          </div>,
+          document.body
+        )}
     </ToastContext.Provider>
   );
 }

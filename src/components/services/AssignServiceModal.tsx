@@ -77,7 +77,9 @@ export function AssignServiceModal({
   const [govtFee, setGovtFee] = useState<number | string>(0);
   const [taxRate, setTaxRate] = useState<number | string>(18);
   const [discountPreset, setDiscountPreset] = useState("0");
+  const [customDiscountMode, setCustomDiscountMode] = useState<"amount" | "percentage">("percentage");
   const [customDiscountPct, setCustomDiscountPct] = useState("0");
+  const [customDiscountAmount, setCustomDiscountAmount] = useState("0");
   const [workflowPreset, setWorkflowPreset] = useState<string>("");
   const [step, setStep] = useState<1 | 2>(1);
   const [deliverablesList, setDeliverablesList] = useState<
@@ -86,7 +88,23 @@ export function AssignServiceModal({
   const [customDeliverableInput, setCustomDeliverableInput] = useState<string>("");
   const lastLoadedServiceRef = useRef<string>("");
 
+  // Optional Vendor Assignment & Cost State
+  const [activeVendors, setActiveVendors] = useState<{ id: string; name: string; category: string | null }[]>([]);
+  const [selectedVendorId, setSelectedVendorId] = useState<string>("");
+  const [vendorCost, setVendorCost] = useState<string>("");
+  const [vendorAssignmentDate, setVendorAssignmentDate] = useState<string>(() => new Date().toISOString().split("T")[0]);
+  const [vendorExpectedDate, setVendorExpectedDate] = useState<string>("");
+  const [vendorNotes, setVendorNotes] = useState<string>("");
+  const [initialVendorPaymentAmount, setInitialVendorPaymentAmount] = useState<string>("");
+  const [initialVendorPaymentDate, setInitialVendorPaymentDate] = useState<string>(() => new Date().toISOString().split("T")[0]);
+  const [initialVendorPaymentMethod, setInitialVendorPaymentMethod] = useState<string>("Bank Transfer");
+  const [initialVendorPaymentRef, setInitialVendorPaymentRef] = useState<string>("");
+
   const handleGoToStep2 = () => {
+    if (!serviceName.trim()) {
+      toastError("Please enter a Service Name before continuing.");
+      return;
+    }
     const normalizedName = serviceName.trim().toLowerCase();
     if (lastLoadedServiceRef.current !== normalizedName) {
       const template = getServiceDeliverables(serviceName);
@@ -199,6 +217,28 @@ export function AssignServiceModal({
       setGovtFee(0);
       setTaxRate(18);
       setWorkflowPreset("");
+      setSelectedVendorId("");
+      setVendorCost("");
+      setVendorAssignmentDate(new Date().toISOString().split("T")[0]);
+      setVendorExpectedDate("");
+      setVendorNotes("");
+      setInitialVendorPaymentAmount("");
+      setInitialVendorPaymentDate(new Date().toISOString().split("T")[0]);
+      setInitialVendorPaymentMethod("Bank Transfer");
+      setInitialVendorPaymentRef("");
+      import("@/app/actions/vendors").then(({ fetchVendorsAction }) => {
+        fetchVendorsAction().then((res) => {
+          const list = Array.isArray(res) ? res : res?.data || [];
+          const active = list.filter((v: any) => v.status === "Active");
+          setActiveVendors(
+            active.map((v: any) => ({
+              id: v.id,
+              name: v.name,
+              category: v.category || null,
+            }))
+          );
+        });
+      });
     }
   }, [isOpen]);
 
@@ -350,6 +390,10 @@ export function AssignServiceModal({
 
   const handleSubmit = (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
+    if (step !== 2) {
+      handleGoToStep2();
+      return;
+    }
     const formData = new FormData(e.currentTarget);
 
     // Remove any raw files from file input to prevent duplicate submission
@@ -419,6 +463,8 @@ export function AssignServiceModal({
             </div>
           )}
 
+          {/* STEP 1: Service Details */}
+          <div className={step === 1 ? "space-y-4" : "hidden"}>
           {/* Quick Select from Catalog with Searchable Combobox */}
           <div>
             <label className="block font-semibold text-slate-700 mb-1">Pick from Services Catalog</label>
@@ -510,20 +556,46 @@ export function AssignServiceModal({
             const pkg = Math.max(0, Number(serviceFee) || 0);
             const govt = Math.max(0, Number(govtFee) || 0);
             const profFee = Math.max(0, pkg - govt);
-            const discPct =
-              discountPreset === "custom"
-                ? Math.max(0, Math.min(100, Number(customDiscountPct) || 0))
-                : Number(discountPreset) || 0;
-            const discAmt = Math.round(profFee * (discPct / 100) * 100) / 100;
+
+            let discPct = 0;
+            let discAmt = 0;
+            let discountError: string | null = null;
+
+            if (discountPreset === "custom") {
+              if (customDiscountMode === "amount") {
+                const rawAmt = Number(customDiscountAmount);
+                if (customDiscountAmount !== "" && (!Number.isFinite(rawAmt) || rawAmt < 0)) {
+                  discountError = "Discount amount cannot be negative.";
+                } else if (customDiscountAmount !== "" && rawAmt > profFee) {
+                  discountError = `Discount amount cannot exceed service fee (₹${profFee.toLocaleString("en-IN")}).`;
+                }
+                discAmt = Math.max(0, Math.min(profFee, Math.round((Number(customDiscountAmount) || 0) * 100) / 100));
+                discPct = profFee > 0 ? Math.round((discAmt / profFee) * 10000) / 100 : 0;
+              } else {
+                const rawPct = Number(customDiscountPct);
+                if (customDiscountPct !== "" && (!Number.isFinite(rawPct) || rawPct < 0)) {
+                  discountError = "Discount percentage cannot be negative.";
+                } else if (customDiscountPct !== "" && rawPct > 100) {
+                  discountError = "Discount percentage cannot exceed 100%.";
+                }
+                discPct = Math.max(0, Math.min(100, Math.round((Number(customDiscountPct) || 0) * 100) / 100));
+                discAmt = Math.round(profFee * (discPct / 100) * 100) / 100;
+              }
+            } else {
+              discPct = Number(discountPreset) || 0;
+              discAmt = Math.round(profFee * (discPct / 100) * 100) / 100;
+            }
+
             const discountedProf = Math.max(0, Math.round((profFee - discAmt) * 100) / 100);
             const taxableAmt = Math.round((discountedProf + govt) * 100) / 100;
-            const gstAmt = Math.round(taxableAmt * ((Number(taxRate) || 0) / 100) * 100) / 100;
+            const gstRateNum = Number(taxRate) || 0;
+            const gstAmt = Math.round(taxableAmt * (gstRateNum / 100) * 100) / 100;
             const finalTotal = Math.round((taxableAmt + gstAmt) * 100) / 100;
 
             return (
               <div className="space-y-2.5 p-3 rounded-xl bg-slate-50 border border-slate-200/80">
                 <input type="hidden" name="discount_percentage" value={String(discPct)} />
-                <div className="grid grid-cols-2 gap-3">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <div>
                     <label className="block font-semibold text-slate-700 mb-1">Discount (%)</label>
                     <select
@@ -540,27 +612,87 @@ export function AssignServiceModal({
                       <option value="custom">Custom</option>
                     </select>
                   </div>
+
                   {discountPreset === "custom" && (
-                    <div>
-                      <label className="block font-semibold text-slate-700 mb-1">Custom Discount (%)</label>
-                      <input
-                        type="number"
-                        min={0}
-                        max={100}
-                        step="0.1"
-                        value={customDiscountPct}
-                        onChange={(e) => setCustomDiscountPct(e.target.value)}
-                        className="w-full px-3 py-2 border border-slate-200 rounded-lg bg-white focus:outline-none focus:border-[#0481A2]"
-                      />
+                    <div className="space-y-2">
+                      <label className="block font-semibold text-slate-700 mb-1">Discount Type</label>
+                      <div className="grid grid-cols-2 gap-1 p-1 rounded-lg bg-slate-200/70">
+                        <button
+                          type="button"
+                          onClick={() => setCustomDiscountMode("amount")}
+                          className={`px-2 py-1.5 rounded-md text-xs font-medium transition-colors ${
+                            customDiscountMode === "amount"
+                              ? "bg-white text-[#0481A2] shadow-sm"
+                              : "text-slate-600 hover:text-slate-900"
+                          }`}
+                        >
+                          Fixed Amount (₹)
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setCustomDiscountMode("percentage")}
+                          className={`px-2 py-1.5 rounded-md text-xs font-medium transition-colors ${
+                            customDiscountMode === "percentage"
+                              ? "bg-white text-[#0481A2] shadow-sm"
+                              : "text-slate-600 hover:text-slate-900"
+                          }`}
+                        >
+                          Percentage (%)
+                        </button>
+                      </div>
                     </div>
                   )}
                 </div>
-                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-1 text-[11px] text-slate-600">
-                  <div>Prof. Fee: <strong className="text-slate-900">₹{profFee.toLocaleString("en-IN")}</strong></div>
-                  {discPct > 0 && (
-                    <div>Discount ({discPct}%): <strong className="text-emerald-700">-₹{discAmt.toLocaleString("en-IN")}</strong></div>
-                  )}
-                  <div>Taxable: <strong className="text-slate-900">₹{taxableAmt.toLocaleString("en-IN")}</strong></div>
+
+                {discountPreset === "custom" && (
+                  <div>
+                    {customDiscountMode === "amount" ? (
+                      <div>
+                        <label className="block font-semibold text-slate-700 mb-1">Discount Amount (₹)</label>
+                        <input
+                          type="number"
+                          min={0}
+                          max={profFee}
+                          step="0.01"
+                          value={customDiscountAmount}
+                          onChange={(e) => setCustomDiscountAmount(e.target.value)}
+                          placeholder="0"
+                          className="w-full px-3 py-2 border border-slate-200 rounded-lg bg-white focus:outline-none focus:border-[#0481A2]"
+                        />
+                        <p className="text-[11px] text-slate-500 mt-1">
+                          Equivalent Percentage: <strong className="text-slate-800">{discPct}%</strong>
+                        </p>
+                      </div>
+                    ) : (
+                      <div>
+                        <label className="block font-semibold text-slate-700 mb-1">Discount Percentage (%)</label>
+                        <input
+                          type="number"
+                          min={0}
+                          max={100}
+                          step="0.01"
+                          value={customDiscountPct}
+                          onChange={(e) => setCustomDiscountPct(e.target.value)}
+                          placeholder="0"
+                          className="w-full px-3 py-2 border border-slate-200 rounded-lg bg-white focus:outline-none focus:border-[#0481A2]"
+                        />
+                        <p className="text-[11px] text-slate-500 mt-1">
+                          Equivalent Amount: <strong className="text-slate-800">₹{discAmt.toLocaleString("en-IN")}</strong>
+                        </p>
+                      </div>
+                    )}
+                    {discountError && (
+                      <p className="text-[11px] text-rose-600 font-medium mt-1">{discountError}</p>
+                    )}
+                  </div>
+                )}
+
+                <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 pt-2 border-t border-slate-200/70 text-[11px] text-slate-600">
+                  <div>Service Fee: <strong className="text-slate-900">₹{profFee.toLocaleString("en-IN")}</strong></div>
+                  <div>Discount: <strong className="text-emerald-700">₹{discAmt.toLocaleString("en-IN")} ({discPct}%)</strong></div>
+                  <div>Taxable Amount: <strong className="text-slate-900">₹{taxableAmt.toLocaleString("en-IN")}</strong></div>
+                  <div>GST ({gstRateNum}%): <strong className="text-slate-900">₹{gstAmt.toLocaleString("en-IN")}</strong></div>
+                  <div>Govt. Fee: <strong className="text-slate-900">₹{govt.toLocaleString("en-IN")}</strong></div>
                   <div>Final Total: <strong className="text-[#0481A2]">₹{finalTotal.toLocaleString("en-IN")}</strong></div>
                 </div>
               </div>
@@ -889,6 +1021,7 @@ export function AssignServiceModal({
               className="w-full px-3 py-2 border border-slate-200 rounded-lg focus:outline-none"
             />
           </div>
+          </div>
 
           <input
             type="hidden"
@@ -899,6 +1032,147 @@ export function AssignServiceModal({
           />
 
           {step === 2 && (
+            <div className="space-y-4">
+              {/* Vendor Assignment & Cost (Optional) */}
+              <div className="p-3.5 bg-slate-50 border border-slate-200 rounded-xl space-y-3">
+            <div>
+              <p className="font-bold text-slate-900 text-xs">
+                Vendor Assignment &amp; Cost (Optional)
+              </p>
+              <p className="text-[11px] text-slate-500">
+                Assign an external vendor/partner and optionally record an initial payment.
+              </p>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label className="block font-semibold text-slate-700 mb-1">Select Vendor</label>
+                <select
+                  name="vendor_id"
+                  value={selectedVendorId}
+                  onChange={(e) => setSelectedVendorId(e.target.value)}
+                  className="w-full px-3 py-2 border border-slate-200 rounded-lg bg-white focus:outline-none focus:border-[#0481A2]"
+                >
+                  <option value="">No vendor (assign later)</option>
+                  {activeVendors.map((v) => (
+                    <option key={v.id} value={v.id}>
+                      {v.name}{v.category ? ` (${v.category})` : ""}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div>
+                <label className="block font-semibold text-slate-700 mb-1">Agreed Vendor Cost (₹)</label>
+                <input
+                  name="vendor_cost"
+                  type="number"
+                  min={0}
+                  step="0.01"
+                  value={vendorCost}
+                  onChange={(e) => setVendorCost(e.target.value)}
+                  placeholder="0"
+                  disabled={!selectedVendorId}
+                  className="w-full px-3 py-2 border border-slate-200 rounded-lg bg-white focus:outline-none focus:border-[#0481A2] disabled:bg-slate-100"
+                />
+              </div>
+            </div>
+
+            {selectedVendorId && (
+              <>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <label className="block font-semibold text-slate-700 mb-1">Assignment Date</label>
+                    <input
+                      name="vendor_assignment_date"
+                      type="date"
+                      value={vendorAssignmentDate}
+                      onChange={(e) => setVendorAssignmentDate(e.target.value)}
+                      className="w-full px-3 py-2 border border-slate-200 rounded-lg bg-white focus:outline-none focus:border-[#0481A2]"
+                    />
+                  </div>
+                  <div>
+                    <label className="block font-semibold text-slate-700 mb-1">Expected Completion Date</label>
+                    <input
+                      name="vendor_expected_completion_date"
+                      type="date"
+                      value={vendorExpectedDate}
+                      onChange={(e) => setVendorExpectedDate(e.target.value)}
+                      className="w-full px-3 py-2 border border-slate-200 rounded-lg bg-white focus:outline-none focus:border-[#0481A2]"
+                    />
+                  </div>
+                </div>
+
+                <div>
+                  <label className="block font-semibold text-slate-700 mb-1">Vendor Notes</label>
+                  <input
+                    name="vendor_notes"
+                    type="text"
+                    value={vendorNotes}
+                    onChange={(e) => setVendorNotes(e.target.value)}
+                    placeholder="Scope of work or agreed terms..."
+                    className="w-full px-3 py-2 border border-slate-200 rounded-lg bg-white focus:outline-none focus:border-[#0481A2]"
+                  />
+                </div>
+
+                <div className="pt-2 border-t border-slate-200/80 space-y-2.5">
+                  <p className="text-[11px] font-bold text-slate-700">Initial Vendor Payment (Optional)</p>
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                    <div>
+                      <label className="block text-[11px] font-medium text-slate-600 mb-1">Amount (₹)</label>
+                      <input
+                        name="initial_vendor_payment_amount"
+                        type="number"
+                        min={0}
+                        step="0.01"
+                        value={initialVendorPaymentAmount}
+                        onChange={(e) => setInitialVendorPaymentAmount(e.target.value)}
+                        placeholder="0"
+                        className="w-full px-2.5 py-1.5 border border-slate-200 rounded-lg bg-white text-xs"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[11px] font-medium text-slate-600 mb-1">Date</label>
+                      <input
+                        name="initial_vendor_payment_date"
+                        type="date"
+                        value={initialVendorPaymentDate}
+                        onChange={(e) => setInitialVendorPaymentDate(e.target.value)}
+                        className="w-full px-2.5 py-1.5 border border-slate-200 rounded-lg bg-white text-xs"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[11px] font-medium text-slate-600 mb-1">Method</label>
+                      <select
+                        name="initial_vendor_payment_method"
+                        value={initialVendorPaymentMethod}
+                        onChange={(e) => setInitialVendorPaymentMethod(e.target.value)}
+                        className="w-full px-2.5 py-1.5 border border-slate-200 rounded-lg bg-white text-xs"
+                      >
+                        <option value="Bank Transfer">Bank Transfer</option>
+                        <option value="UPI">UPI</option>
+                        <option value="Cash">Cash</option>
+                        <option value="Cheque">Cheque</option>
+                        <option value="Card">Card</option>
+                      </select>
+                    </div>
+                    <div>
+                      <label className="block text-[11px] font-medium text-slate-600 mb-1">Reference No.</label>
+                      <input
+                        name="initial_vendor_payment_ref"
+                        type="text"
+                        value={initialVendorPaymentRef}
+                        onChange={(e) => setInitialVendorPaymentRef(e.target.value)}
+                        placeholder="UTR / Ref"
+                        className="w-full px-2.5 py-1.5 border border-slate-200 rounded-lg bg-white text-xs"
+                      />
+                    </div>
+                  </div>
+                </div>
+              </>
+            )}
+          </div>
+
             <div className="space-y-3">
               <div className="flex items-center justify-between bg-slate-50 border border-slate-200 rounded-lg px-3 py-2">
                 <div>
@@ -999,6 +1273,7 @@ export function AssignServiceModal({
                 )}
               </div>
             </div>
+            </div>
           )}
 
           <div className="pt-3 border-t border-slate-100 flex items-center justify-end gap-2">
@@ -1012,6 +1287,7 @@ export function AssignServiceModal({
                   ← Back
                 </button>
                 <button
+                  key="save-service-btn"
                   type="submit"
                   disabled={isSubmitting}
                   className="px-4 py-1.5 font-semibold text-white bg-[#0481A2] hover:bg-[#036c88] rounded-lg shadow-xs transition-colors flex items-center gap-1.5 disabled:opacity-70 cursor-pointer"
@@ -1036,8 +1312,13 @@ export function AssignServiceModal({
                   Cancel
                 </button>
                 <button
+                  key="next-step-btn"
                   type="button"
-                  onClick={handleGoToStep2}
+                  onClick={(e) => {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    handleGoToStep2();
+                  }}
                   className="px-4 py-1.5 font-semibold text-white bg-[#0481A2] hover:bg-[#036c88] rounded-lg shadow-xs transition-colors cursor-pointer"
                 >
                   Next: Select Deliverables →

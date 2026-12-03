@@ -3,7 +3,7 @@
 import React, { useState, useEffect } from "react";
 import { createPortal } from "react-dom";
 import { X, CalendarPlus, Loader2, Info, IndianRupee } from "lucide-react";
-import { RenewalItem, createNextRenewalDraftAction } from "@/app/actions/renewals";
+import { RenewalActionState, RenewalItem, createNextRenewalDraftAction } from "@/app/actions/renewals";
 import { useToast } from "@/components/common/ToastProvider";
 
 interface CreateNextRenewalModalProps {
@@ -11,6 +11,7 @@ interface CreateNextRenewalModalProps {
   onClose: () => void;
   parentRenewal: RenewalItem | null;
   onSuccess: () => void;
+  onOpenExistingRenewal?: (renewalId: string) => void;
 }
 
 type DurationOption = "Monthly" | "Quarterly" | "Half-Yearly" | "Yearly" | "Custom";
@@ -52,7 +53,11 @@ export function CreateNextRenewalModal({
   onClose,
   parentRenewal,
   onSuccess,
+  onOpenExistingRenewal,
 }: CreateNextRenewalModalProps) {
+  const [existingConflict, setExistingConflict] = useState<
+    NonNullable<RenewalActionState["existingPendingRenewal"]> | null
+  >(null);
   const { success, error: toastError } = useToast();
   const [isMounted, setIsMounted] = useState(false);
   const [duration, setDuration] = useState<DurationOption>("Yearly");
@@ -122,6 +127,11 @@ export function CreateNextRenewalModal({
         notes,
       });
 
+      if (res.existingPendingRenewal) {
+        setExistingConflict(res.existingPendingRenewal);
+        return;
+      }
+
       if (res.error) {
         toastError("Failed to create next renewal", res.error);
         return;
@@ -156,21 +166,88 @@ export function CreateNextRenewalModal({
               <CalendarPlus size={16} />
             </div>
             <div>
-              <h3 className="text-sm font-bold text-slate-900">Create Next Renewal</h3>
+              <h3 className="text-sm font-bold text-slate-900">
+                {existingConflict ? "Existing Renewal Found" : "Create Next Renewal"}
+              </h3>
               <p className="text-[11px] text-slate-500">
-                Create the next renewal cycle for this service.
+                {existingConflict
+                  ? "An active pending renewal already exists for this service."
+                  : "Create the next renewal cycle for this service."}
               </p>
             </div>
           </div>
           <button
             type="button"
-            onClick={onClose}
+            onClick={() => {
+              setExistingConflict(null);
+              onClose();
+            }}
             className="text-slate-400 hover:text-slate-700 p-1 rounded-md cursor-pointer"
           >
             <X size={16} />
           </button>
         </div>
 
+        {existingConflict ? (
+          <div className="p-5 space-y-4 text-xs">
+            <div className="p-3.5 rounded-xl bg-amber-50 border border-amber-200 text-amber-900">
+              An active pending renewal already exists for{" "}
+              <strong>{parentRenewal.serviceName}</strong>. Open the existing renewal instead of creating another one.
+            </div>
+            <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200 space-y-2">
+              <div className="flex justify-between">
+                <span className="text-slate-500">Period:</span>
+                <span className="font-semibold text-slate-900">
+                  {existingConflict.renewalStartDate || "-"} → {existingConflict.renewalEndDate || "-"}
+                </span>
+              </div>
+              <div className="flex justify-between">
+                <span className="text-slate-500">Amount:</span>
+                <span className="font-semibold text-slate-900">
+                  ₹{Number(existingConflict.renewalAmount || 0).toLocaleString("en-IN")}
+                </span>
+              </div>
+              <div className="flex justify-between">
+                <span className="text-slate-500">Renewal Status:</span>
+                <span className="font-semibold text-slate-900">{existingConflict.renewalStatus}</span>
+              </div>
+              <div className="flex justify-between">
+                <span className="text-slate-500">Payment Status:</span>
+                <span className="font-semibold text-slate-900">{existingConflict.paymentStatus}</span>
+              </div>
+              <div className="flex justify-between">
+                <span className="text-slate-500">Invoice Status:</span>
+                <span className="font-semibold text-slate-900">
+                  {existingConflict.invoiceId ? "Generated" : "Not Generated"}
+                </span>
+              </div>
+            </div>
+            <div className="flex justify-end gap-2 pt-2">
+              <button
+                type="button"
+                onClick={() => {
+                  setExistingConflict(null);
+                  onClose();
+                }}
+                className="px-3.5 py-2 rounded-lg border border-slate-200 text-slate-700 font-semibold hover:bg-slate-50 cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  const id = existingConflict.id;
+                  setExistingConflict(null);
+                  onClose();
+                  onOpenExistingRenewal?.(id);
+                }}
+                className="px-4 py-2 rounded-lg bg-[#0481A2] hover:bg-[#036c88] text-white font-semibold cursor-pointer"
+              >
+                Open Existing Renewal
+              </button>
+            </div>
+          </div>
+        ) : (
         <form onSubmit={handleSaveDraft} className="p-5 space-y-3.5 text-xs">
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
@@ -315,6 +392,7 @@ export function CreateNextRenewalModal({
             </button>
           </div>
         </form>
+        )}
       </div>
     </div>,
     document.body
