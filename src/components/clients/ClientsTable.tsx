@@ -181,7 +181,11 @@ export function ClientsTable({
   const [expandedServiceCycles, setExpandedServiceCycles] = useState<Record<string, boolean>>({});
   const [renewalsByService, setRenewalsByService] = useState<Record<string, RenewalItem[]>>({});
 
+  const hasLoadedRenewalsRef = React.useRef(false);
   React.useEffect(() => {
+    const hasExpanded = Object.values(expandedServiceCycles).some(Boolean);
+    if (!hasExpanded || hasLoadedRenewalsRef.current) return;
+    hasLoadedRenewalsRef.current = true;
     let active = true;
     fetchRenewalsAction().then((all) => {
       if (!active || !Array.isArray(all)) return;
@@ -203,7 +207,7 @@ export function ClientsTable({
     return () => {
       active = false;
     };
-  }, []);
+  }, [expandedServiceCycles]);
 
   const [stageModalServiceId, setStageModalServiceId] = useState<string | null>(null);
   const [assignModalClient, setAssignModalClient] = useState<{ id: string; name: string } | null>(null);

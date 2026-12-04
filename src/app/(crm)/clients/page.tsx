@@ -8,7 +8,12 @@ import { ClientFilters } from "@/components/clients/ClientFilters";
 import { ClientsTable } from "@/components/clients/ClientsTable";
 import { ClientPagination } from "@/components/clients/ClientPagination";
 import { ClientRecord, ClientServiceItem } from "@/data/mockClients";
-import { fetchClientsAction, fetchSalespeopleAction, fetchClientsKpiSummaryAction } from "@/app/actions/clients";
+import {
+  fetchClientsAction,
+  fetchClientsPaginatedAction,
+  fetchClientsSecondaryBundleAction,
+  fetchClientsKpiSummaryAction,
+} from "@/app/actions/clients";
 import { fetchPendingClientFollowupsAction, fetchPendingFollowupsCountAction } from "@/app/actions/followups";
 import { fetchActiveServicesCountAction } from "@/app/actions/services";
 import {
@@ -21,7 +26,7 @@ import {
   bulkRestoreClientsAction,
   DeleteClientCheckResult,
 } from "@/app/actions/client-delete";
-import { getCurrentUserProfileAction } from "@/app/actions/profile";
+import { useUserProfile } from "@/components/layout/UserProfileContext";
 import { DeleteConfirmationModal } from "@/components/common/DeleteConfirmationModal";
 import { ReassignClientModal } from "@/components/clients/ReassignClientModal";
 import { ScanDuplicatesModal } from "@/components/clients/ScanDuplicatesModal";
@@ -39,6 +44,7 @@ export default function ClientsPage() {
   const [dbClients, setDbClients] = useState<ClientRecord[]>([]);
   const [assignedServices, setAssignedServices] = useState<AssignedServiceItem[]>([]);
   const [isLoading, setIsLoading] = useState(true);
+  const [serverTotalCount, setServerTotalCount] = useState(0);
   const [isStatsLoading, setIsStatsLoading] = useState(true);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [isAdmin, setIsAdmin] = useState(false);
@@ -103,40 +109,18 @@ export default function ClientsPage() {
   const requestIdRef = useRef(0);
 
   // Check admin status on mount
+  const layoutProfile = useUserProfile();
   useEffect(() => {
-    getCurrentUserProfileAction().then((p) => {
-      setCurrentUserProfile(p);
-      if (p?.role === "admin") {
+    if (layoutProfile) {
+      setCurrentUserProfile(layoutProfile);
+      if (layoutProfile.role === "admin") {
         setIsAdmin(true);
       }
-    });
-  }, []);
-
-  // Fast independent fetch for top KPI cards & counts
-  const loadKpiStats = useCallback(async () => {
-    setIsStatsLoading(true);
-    try {
-      const [kpis, pendingCount, servicesCount] = await Promise.all([
-        fetchClientsKpiSummaryAction(),
-        fetchPendingFollowupsCountAction(),
-        fetchActiveServicesCountAction(),
-      ]);
-
-      if (kpis) {
-        setKpiStats(kpis);
-      }
-      if (typeof pendingCount === "number") {
-        setPendingFollowupsCount(pendingCount);
-      }
-      if (typeof servicesCount === "number") {
-        setActiveServicesCount(servicesCount);
-      }
-    } catch (e) {
-      console.error("Error loading KPI summary:", e);
-    } finally {
-      setIsStatsLoading(false);
     }
-  }, []);
+  }, [layoutProfile]);
+
+  // KPI stats are now loaded together inside fetchClientsBundleAction()
+  const loadKpiStats = useCallback(async () => {}, []);
 
   const loadData = useCallback(async () => {
     const currentReqId = ++requestIdRef.current;
@@ -144,15 +128,40 @@ export default function ClientsPage() {
     setErrorMessage(null);
 
     try {
-      const [records, spList, pendingFollowupsMap, svcAssigned] = await Promise.all([
-        fetchClientsAction(),
-        fetchSalespeopleAction(),
-        fetchPendingClientFollowupsAction(),
-        fetchAssignedServicesAction(),
-      ]);
+      // Stage 2: Fire secondary/KPI bundle in parallel without blocking client table rows
+      Promise.all([
+        fetchClientsSecondaryBundleAction(),
+        clientTab === "assigned_services" ? fetchAssignedServicesAction() : Promise.resolve(null),
+      ])
+        .then(([sec, svcAssigned]) => {
+          if (currentReqId !== requestIdRef.current) return;
+          if (sec.salespeople && Array.isArray(sec.salespeople)) {
+            setSalespeopleList(sec.salespeople.map((s: any) => ({ id: s.id, full_name: s.full_name })));
+          }
+          if (sec.kpis) setKpiStats(sec.kpis);
+          if (typeof sec.pendingFollowupsCount === "number") setPendingFollowupsCount(sec.pendingFollowupsCount);
+          if (typeof sec.activeServicesCount === "number") setActiveServicesCount(sec.activeServicesCount);
+          if (svcAssigned) setAssignedServices(svcAssigned);
+          setIsStatsLoading(false);
+        })
+        .catch(() => {
+          if (currentReqId === requestIdRef.current) setIsStatsLoading(false);
+        });
+
+      // Stage 1: Fetch paginated client records from server
+      const paginatedRes = await fetchClientsPaginatedAction({
+        page: currentPage,
+        pageSize,
+        search: debouncedSearchQuery,
+        statusFilter: selectedClientStatus,
+        salespersonFilter: selectedSalesperson,
+      });
+      const records = paginatedRes.data;
+      setServerTotalCount(paginatedRes.totalCount);
+      const spList: any[] = [];
+      const pendingFollowupsMap: Record<string, any> = {};
 
       if (currentReqId === requestIdRef.current) {
-        setAssignedServices(svcAssigned || []);
         if (spList && Array.isArray(spList)) {
           setSalespeopleList(spList.map((s: any) => ({ id: s.id, full_name: s.full_name })));
         }
@@ -291,7 +300,7 @@ const nextActionDueDate = nextFollowup?.dueDate || undefined;
         setIsLoading(false);
       }
     }
-  }, []);
+  }, [currentPage, pageSize, debouncedSearchQuery, selectedClientStatus, selectedSalesperson, clientTab]);
 
   useEffect(() => {
     loadKpiStats();
@@ -706,7 +715,7 @@ const nextActionDueDate = nextFollowup?.dueDate || undefined;
       {!errorMessage && (
         <>
           {clientTab === "assigned_services" ? (
-            isLoading ? (
+            isLoading && assignedServices.length === 0 ? (
               <ClientsTableSkeleton rows={pageSize > 10 ? 10 : pageSize} />
             ) : (
               <AssignedServicesTable
@@ -727,7 +736,7 @@ const nextActionDueDate = nextFollowup?.dueDate || undefined;
             )
           ) : (
             <>
-              {isLoading ? (
+              {isLoading && dbClients.length === 0 ? (
                 <ClientsTableSkeleton rows={pageSize > 10 ? 10 : pageSize} />
               ) : (
                 <ClientsTable
