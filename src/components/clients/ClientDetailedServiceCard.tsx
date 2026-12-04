@@ -1466,6 +1466,131 @@ export function ClientDetailedServiceCard({
               )}
             </div>
           </div>
+
+          {/* G2. Service Follow-ups */}
+          <div className="bg-white border border-slate-200/80 rounded-2xl p-6 shadow-2xs space-y-4">
+            <div className="flex items-center justify-between pb-3 border-b border-slate-100">
+              <div className="flex items-center gap-2">
+                <MessageSquare size={15} className="text-[#0481A2]" />
+                <h4 className="font-bold text-slate-900 text-xs">
+                  Service Follow-ups ({serviceFollowups.length})
+                </h4>
+              </div>
+              {canEdit && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setEditingFollowup(null);
+                    setIsFollowupModalOpen(true);
+                  }}
+                  className="text-[11px] text-[#0481A2] hover:underline font-semibold cursor-pointer flex items-center gap-1"
+                >
+                  <Plus size={12} />
+                  <span>Add Follow-up</span>
+                </button>
+              )}
+            </div>
+
+            {serviceFollowups.length === 0 ? (
+              <p className="text-xs text-slate-400 py-2 text-center">
+                No follow-ups recorded for this service yet.
+              </p>
+            ) : (
+              <div className="space-y-2">
+                {serviceFollowups.map((fu) => {
+                  const isCompleted = fu.status === "Completed";
+                  const isOverdue = !isCompleted && fu.isOverdue;
+                  return (
+                    <div
+                      key={fu.id}
+                      className="flex items-start justify-between gap-3 p-3 rounded-xl border border-slate-200/80 bg-slate-50/60 hover:bg-slate-50 transition-colors"
+                    >
+                      <div className="min-w-0 flex-1 space-y-1">
+                        <div className="flex items-center gap-2 flex-wrap">
+                          <span className="font-semibold text-xs text-slate-900 truncate">
+                            {fu.title}
+                          </span>
+                          <span
+                            className={cn(
+                              "px-2 py-0.5 rounded-full text-[10px] font-semibold",
+                              isCompleted
+                                ? "bg-emerald-50 text-emerald-700 border border-emerald-200"
+                                : isOverdue
+                                ? "bg-rose-50 text-rose-700 border border-rose-200"
+                                : "bg-amber-50 text-amber-700 border border-amber-200"
+                            )}
+                          >
+                            {isOverdue ? "Overdue" : fu.status}
+                          </span>
+                          {fu.followupType && (
+                            <span className="px-2 py-0.5 rounded-full text-[10px] font-medium bg-slate-100 text-slate-600">
+                              {fu.followupType}
+                            </span>
+                          )}
+                        </div>
+                        {fu.notes && (
+                          <p className="text-[11px] text-slate-600 line-clamp-2">{fu.notes}</p>
+                        )}
+                        <div className="flex items-center gap-3 text-[10px] text-slate-500">
+                          {fu.dueDate && (
+                            <span className="flex items-center gap-1">
+                              <Calendar size={10} />
+                              Due: {fu.dueDate}
+                            </span>
+                          )}
+                          {fu.assignedToName && (
+                            <span className="flex items-center gap-1">
+                              <User size={10} />
+                              {fu.assignedToName}
+                            </span>
+                          )}
+                        </div>
+                      </div>
+
+                      {canEdit && (
+                        <div className="flex items-center gap-1 shrink-0">
+                          {!isCompleted && (
+                            <button
+                              type="button"
+                              onClick={() => setCompletingFollowup(fu)}
+                              title="Mark as Completed"
+                              className="p-1.5 rounded-lg text-emerald-600 hover:bg-emerald-50 transition-colors cursor-pointer"
+                            >
+                              <Check size={13} />
+                            </button>
+                          )}
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setEditingFollowup(fu);
+                              setIsFollowupModalOpen(true);
+                            }}
+                            title="Edit Follow-up"
+                            className="p-1.5 rounded-lg text-slate-500 hover:bg-slate-200/70 transition-colors cursor-pointer"
+                          >
+                            <Pencil size={13} />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleDeleteFollowup(fu.id)}
+                            disabled={deletingFollowupId === fu.id}
+                            title="Delete Follow-up"
+                            className="p-1.5 rounded-lg text-rose-500 hover:bg-rose-50 transition-colors cursor-pointer disabled:opacity-50"
+                          >
+                            {deletingFollowupId === fu.id ? (
+                              <Loader2 size={13} className="animate-spin" />
+                            ) : (
+                              <Trash2 size={13} />
+                            )}
+                          </button>
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
         </div>
       )}
 
