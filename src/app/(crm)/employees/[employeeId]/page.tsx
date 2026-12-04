@@ -3,6 +3,7 @@ import { notFound, redirect } from "next/navigation";
 import { ArrowLeft, User, Phone, Mail, ShieldCheck, CheckCircle2, XCircle, Building2, Calendar, FileText, Briefcase, Layers } from "lucide-react";
 import { getCurrentUserProfileAction } from "@/app/actions/profile";
 import { fetchEmployeeDetailsAction } from "@/app/actions/employees";
+import { fetchIncentiveRatesMapAction } from "@/app/actions/sales-incentives";
 import { formatINR } from "@/lib/utils";
 import { PaymentStatusBadge } from "@/components/clients/PaymentStatusBadge";
 import { EditEmployeeForm } from "@/components/employees/EditEmployeeForm";
@@ -20,13 +21,28 @@ export default async function EmployeeDetailsPage({
     redirect("/dashboard");
   }
 
-  const data = await fetchEmployeeDetailsAction(resolvedParams.employeeId);
+  const [data, incentiveConfig] = await Promise.all([
+    fetchEmployeeDetailsAction(resolvedParams.employeeId),
+    fetchIncentiveRatesMapAction(),
+  ]);
 
   if (!data) {
     notFound();
   }
 
   const { profile, clients, assignedServices = [], stats } = data;
+  const defaultEmpPct = Number(incentiveConfig.byEmployeeId?.[profile.id] ?? 0);
+  const completedServicesForIncentive = assignedServices.filter(
+    (s: any) => (s.service_status || "").toLowerCase() === "completed"
+  );
+  const totalIncentiveEarned = completedServicesForIncentive.reduce((sum: number, s: any) => {
+    const amt = Math.round(Number(s.total_amount) || Number(s.service_fee) || 0);
+    const pct =
+      incentiveConfig.byServiceId?.[s.id] !== undefined
+        ? Number(incentiveConfig.byServiceId[s.id])
+        : defaultEmpPct;
+    return sum + Math.round((amt * pct) / 100);
+  }, 0);
 
   return (
     <div className="space-y-6">
@@ -59,7 +75,7 @@ export default async function EmployeeDetailsPage({
       </div>
 
       {/* KPI Stats Row */}
-      <div className="grid grid-cols-1 sm:grid-cols-4 gap-4">
+      <div className="grid grid-cols-1 sm:grid-cols-5 gap-4">
         <div className="bg-white border border-[#E2E8F0] rounded-xl p-4 shadow-2xs">
           <span className="text-xs text-slate-500 font-medium">Owned Clients</span>
           <p className="text-2xl font-bold text-slate-900 mt-1">{stats.totalClients}</p>
@@ -79,6 +95,13 @@ export default async function EmployeeDetailsPage({
           <span className="text-xs text-slate-500 font-medium">Active Services</span>
           <p className="text-2xl font-bold text-emerald-600 mt-1">{stats.activeAssignedServices || 0}</p>
           <span className="text-[11px] text-slate-400">Fulfillment in progress</span>
+        </div>
+        <div className="bg-emerald-50/70 border border-emerald-200 rounded-xl p-4 shadow-2xs">
+          <span className="text-xs text-emerald-700 font-semibold">Incentives Earned</span>
+          <p className="text-2xl font-bold text-emerald-800 mt-1 font-number">{formatINR(totalIncentiveEarned)}</p>
+          <span className="text-[11px] text-emerald-600">
+            {completedServicesForIncentive.length} completed service(s)
+          </span>
         </div>
       </div>
 

@@ -114,6 +114,21 @@ export interface SalespersonPerformanceData {
   pendingReceivables: number;
   conversionRate: number;
   collectionEfficiency: number;
+  invoicesCount: number;
+  paidInvoicesCount: number;
+  overdueInvoicesCount: number;
+  servicesAssigned: number;
+  activeServicesCount: number;
+  completedServicesCount: number;
+  delayedServicesCount: number;
+  servicesAmount: number;
+  redFlagsCount: number;
+  redFlagText: string;
+  pendingFollowupsCount: number;
+  clientFollowupsTotal: number;
+  clientFollowupsCompleted: number;
+  leadFollowupsTotal: number;
+  leadFollowupsCompleted: number;
 }
 
 export interface ServiceBreakdownData {
@@ -308,6 +323,48 @@ export interface SalespersonOption {
   name: string;
 }
 
+export interface ServiceProfitabilityItem {
+  id: string;
+  clientId: string;
+  clientName: string;
+  serviceName: string;
+  invoicedAmount: number;
+  gstAmount: number;
+  taxAmount: number;
+  vendorPayment: number;
+  companyProfit: number;
+  paidTillNow: number;
+  profitMargin: number;
+}
+
+export interface MonthlyBenefitPoint {
+  month: string;
+  sales: number;
+  benefit: number;
+}
+
+export interface TopServiceDemandItem {
+  serviceName: string;
+  clientsCount: number;
+  revenue: number;
+  profit: number;
+  pctOfSales: number;
+  pctOfProfit: number;
+}
+
+export interface ReportInsightsSummary {
+  problemAreas: {
+    overdueInvoicesCount: number;
+    overdueInvoicesAmount: number;
+    overdueRenewalsCount: number;
+    delayedServicesCount: number;
+    unresolvedFollowupsCount: number;
+  };
+  monthlyBenefitTrend: MonthlyBenefitPoint[];
+  topServicesByDemand: TopServiceDemandItem[];
+  topServicesByProfit: TopServiceDemandItem[];
+}
+
 export interface ProspectStatusBreakdown {
   total: number;
   converted: number;
@@ -375,6 +432,8 @@ export interface ComprehensiveReportData {
   renewalList: RenewalReportItem[];
   clientFollowupsList: ClientFollowupReportItem[];
   leadFollowupsList: LeadFollowupReportItem[];
+  serviceProfitability: ServiceProfitabilityItem[];
+  insightsSummary: ReportInsightsSummary;
   followupReport: FollowupReportData;
 }
 
@@ -506,6 +565,19 @@ function getEmptyReportData(
     renewalList: [],
     clientFollowupsList: [],
     leadFollowupsList: [],
+    serviceProfitability: [],
+    insightsSummary: {
+      problemAreas: {
+        overdueInvoicesCount: 0,
+        overdueInvoicesAmount: 0,
+        overdueRenewalsCount: 0,
+        delayedServicesCount: 0,
+        unresolvedFollowupsCount: 0,
+      },
+      monthlyBenefitTrend: [],
+      topServicesByDemand: [],
+      topServicesByProfit: [],
+    },
     followupReport: {
       total: 0,
       newLeads: 0,
@@ -665,6 +737,9 @@ export async function fetchComprehensiveReportsAction(
       renewalsRes,
       clientFollowupsRes,
       profilesRes,
+      invoiceItemsRes,
+      serviceVendorsRes,
+      vendorPaymentsRes,
       rawFollowups,
     ] = await Promise.all([
       dataClient.from("clients").select("*").order("created_at", { ascending: false }),
@@ -675,6 +750,9 @@ export async function fetchComprehensiveReportsAction(
       dataClient.from("renewals").select("*").order("renewal_date", { ascending: true }),
       dataClient.from("client_follow_ups").select("*").order("created_at", { ascending: false }),
       dataClient.from("profiles").select("id, full_name, email, role, is_active"),
+      dataClient.from("invoice_items").select("id, invoice_id, client_service_id, total"),
+      dataClient.from("service_vendors").select("id, client_service_id, agreed_cost, payment_status"),
+      dataClient.from("vendor_payments").select("service_vendor_id, amount"),
       fetchAllFollowups(),
     ]);
 
@@ -694,6 +772,9 @@ export async function fetchComprehensiveReportsAction(
     const rawRenewals = renewalsRes.data || [];
     const rawClientFollowups = clientFollowupsRes.data || [];
     const rawProfiles = profilesRes.data || [];
+    const rawInvoiceItems = invoiceItemsRes.data || [];
+    const rawServiceVendors = serviceVendorsRes.data || [];
+    const rawVendorPayments = vendorPaymentsRes.data || [];
 
     // Helper to identify CEO (CEO does not handle clients)
     const isCeo = (p: any) => {
@@ -1320,6 +1401,62 @@ export async function fetchComprehensiveReportsAction(
         prospectsHandled > 0 ? Math.round((convertedClients / prospectsHandled) * 1000) / 10 : 0;
       const efficiency = totalRev > 0 ? Math.min(100, Math.round((collectedRev / totalRev) * 100)) : 0;
 
+      const invoicesCount = repInvoices.length;
+      const paidInvoicesCount = repInvoices.filter((inv: any) => computeInvoiceBalance(inv) <= 0.01).length;
+      const overdueInvoicesCount = repInvoices.filter(
+        (inv: any) =>
+          computeInvoiceBalance(inv) > 0.01 &&
+          inv.due_date &&
+          String(inv.due_date).split("T")[0] < todayStr
+      ).length;
+
+      const repServices = visibleServices.filter(
+        (s: any) => s.service_status !== "Cancelled" && repClientIds.has(s.client_id)
+      );
+      const completedServicesCount = repServices.filter(
+        (s: any) => (s.service_status || "").toLowerCase() === "completed"
+      ).length;
+      const delayedServicesCount = repServices.filter((s: any) => {
+        if ((s.service_status || "").toLowerCase() === "completed") return false;
+        const exp = s.expected_completion_date ? String(s.expected_completion_date).split("T")[0] : "";
+        return Boolean(exp && exp < todayStr);
+      }).length;
+      const activeServicesCount = Math.max(
+        0,
+        repServices.length - completedServicesCount - delayedServicesCount
+      );
+      const servicesAmount = Math.round(
+        repServices.reduce((sum: number, s: any) => sum + (Number(s.total_amount) || 0), 0)
+      );
+
+      const redFlagsCount = overdueInvoicesCount + delayedServicesCount;
+      const redFlagParts: string[] = [];
+      if (overdueInvoicesCount > 0) {
+        redFlagParts.push(
+          `${overdueInvoicesCount} overdue ${overdueInvoicesCount === 1 ? "invoice" : "invoices"}`
+        );
+      }
+      if (delayedServicesCount > 0) {
+        redFlagParts.push(
+          `${delayedServicesCount} delayed ${delayedServicesCount === 1 ? "service" : "services"}`
+        );
+      }
+      const redFlagText = redFlagParts.join(", ") || "—";
+
+      const repClientFollowupsList = dateFilteredClientFollowups.filter(
+        (cf: any) => getClientFollowupRepId(cf) === p.id
+      );
+      const clientFollowupsTotal = repClientFollowupsList.length;
+      const clientFollowupsCompleted = repClientFollowupsList.filter(
+        (cf: any) => (cf.status || "").toLowerCase() === "completed"
+      ).length;
+      const pendingFollowupsCount = repClientFollowupsList.filter(
+        (cf: any) => !["completed", "cancelled"].includes((cf.status || "").toLowerCase())
+      ).length;
+
+      const leadFollowupsTotal = repProspects.length;
+      const leadFollowupsCompleted = repActiveLeadFollowups;
+
       return {
         id: p.id,
         name: p.full_name || p.email?.split("@")[0] || "Team Member",
@@ -1334,6 +1471,21 @@ export async function fetchComprehensiveReportsAction(
         pendingReceivables: pending,
         conversionRate,
         collectionEfficiency: efficiency,
+        invoicesCount,
+        paidInvoicesCount,
+        overdueInvoicesCount,
+        servicesAssigned: repServices.length,
+        activeServicesCount,
+        completedServicesCount,
+        delayedServicesCount,
+        servicesAmount,
+        redFlagsCount,
+        redFlagText,
+        pendingFollowupsCount,
+        clientFollowupsTotal,
+        clientFollowupsCompleted,
+        leadFollowupsTotal,
+        leadFollowupsCompleted,
       };
     });
 
@@ -2036,6 +2188,228 @@ export async function fetchComprehensiveReportsAction(
       collectionRate,
     };
 
+    // Compute real Client & Service Profitability:
+    // Based on Total Invoiced of each service minus 18% GST, 24% Tax, and Vendor Payment,
+    // alongside Paid Till Now from real allocated payments.
+    const periodInvoiceIds = new Set(periodInvoices.map((inv: any) => inv.id));
+    const periodPaymentIds = new Set(periodPayments.map((p: any) => p.id));
+
+    const invoiceItemsByInvoice = new Map<string, any[]>();
+    const invoicedByServiceId: Record<string, number> = {};
+    rawInvoiceItems.forEach((item: any) => {
+      if (!item.invoice_id) return;
+      const list = invoiceItemsByInvoice.get(item.invoice_id) || [];
+      list.push(item);
+      invoiceItemsByInvoice.set(item.invoice_id, list);
+
+      if (periodInvoiceIds.has(item.invoice_id) && item.client_service_id) {
+        invoicedByServiceId[item.client_service_id] =
+          (invoicedByServiceId[item.client_service_id] || 0) + (Number(item.total) || 0);
+      }
+    });
+
+    const paidByServiceId: Record<string, number> = {};
+    rawAllocations.forEach((a: any) => {
+      if (!a.invoice_id || !periodInvoiceIds.has(a.invoice_id)) return;
+      if (a.payment_id && !periodPaymentIds.has(a.payment_id)) return;
+      const amt = Number(a.allocated_amount ?? a.amount) || 0;
+      if (amt <= 0) return;
+
+      if (a.client_service_id) {
+        paidByServiceId[a.client_service_id] = (paidByServiceId[a.client_service_id] || 0) + amt;
+        return;
+      }
+
+      const items = (invoiceItemsByInvoice.get(a.invoice_id) || []).filter(
+        (it: any) => it.client_service_id
+      );
+      if (items.length === 0) return;
+
+      const uniqueServiceIds = Array.from(new Set(items.map((it: any) => it.client_service_id)));
+      if (uniqueServiceIds.length === 1) {
+        const sid = uniqueServiceIds[0] as string;
+        paidByServiceId[sid] = (paidByServiceId[sid] || 0) + amt;
+      } else {
+        const totalItemsVal = items.reduce((sum: number, it: any) => sum + (Number(it.total) || 0), 0);
+        items.forEach((it: any) => {
+          const share = totalItemsVal > 0 ? (Number(it.total) || 0) / totalItemsVal : 1 / items.length;
+          paidByServiceId[it.client_service_id] =
+            (paidByServiceId[it.client_service_id] || 0) + amt * share;
+        });
+      }
+    });
+
+    const vendorPaidByAssignment = new Map<string, number>();
+    rawVendorPayments.forEach((vp: any) => {
+      if (!vp.service_vendor_id) return;
+      vendorPaidByAssignment.set(
+        vp.service_vendor_id,
+        (vendorPaidByAssignment.get(vp.service_vendor_id) || 0) + (Number(vp.amount) || 0)
+      );
+    });
+
+    const vendorCostByServiceId: Record<string, number> = {};
+    rawServiceVendors.forEach((sv: any) => {
+      if (!sv.client_service_id) return;
+      const cost = Math.max(Number(sv.agreed_cost) || 0, vendorPaidByAssignment.get(sv.id) || 0);
+      vendorCostByServiceId[sv.client_service_id] =
+        (vendorCostByServiceId[sv.client_service_id] || 0) + cost;
+    });
+
+    const serviceProfitability: ServiceProfitabilityItem[] = visibleServices
+      .filter((s: any) => s.service_status !== "Cancelled")
+      .map((s: any) => {
+        const cl = clientMap.get(s.client_id);
+        const invoicedAmount = Math.round(invoicedByServiceId[s.id] || 0);
+        const paidTillNow = Math.round(paidByServiceId[s.id] || 0);
+        const vendorPayment = Math.round(vendorCostByServiceId[s.id] || 0);
+        // Common 18% GST extracted from GST-inclusive invoiced total
+        const gstAmount = invoicedAmount > 0 ? Math.round((invoicedAmount * 18) / 118) : 0;
+        // Common 24% Tax on net pre-tax earnings after GST & Vendor Payment
+        const netBeforeTax = Math.max(0, invoicedAmount - gstAmount - vendorPayment);
+        const taxAmount = Math.round(netBeforeTax * 0.24);
+        const companyProfit = Math.round(invoicedAmount - gstAmount - taxAmount - vendorPayment);
+        const profitMargin =
+          invoicedAmount > 0 ? Math.round((companyProfit / invoicedAmount) * 1000) / 10 : 0;
+
+        return {
+          id: s.id,
+          clientId: s.client_id,
+          clientName: cl?.company_name || "Client",
+          serviceName: s.service_name || "Service",
+          invoicedAmount,
+          gstAmount,
+          taxAmount,
+          vendorPayment,
+          companyProfit,
+          paidTillNow,
+          profitMargin,
+        };
+      })
+      .sort((a: ServiceProfitabilityItem, b: ServiceProfitabilityItem) => {
+        if (b.invoicedAmount !== a.invoicedAmount) return b.invoicedAmount - a.invoicedAmount;
+        if (b.paidTillNow !== a.paidTillNow) return b.paidTillNow - a.paidTillNow;
+        return a.clientName.localeCompare(b.clientName);
+      });
+
+    // Insights Summary (Key Problem Areas, Monthly Company Benefit Trend, Top 10 Services by Client Demand)
+    const problemOverdueInvoicesCount = dateFilteredInvoices.filter(
+      (inv: any) => computeOverdueBalance(inv) > 0.01
+    ).length;
+    const overdueRenewalsCount = computedRenewals.filter(
+      (r: any) => r.status === "Overdue"
+    ).length;
+    const delayedServicesCount = serviceStatusSummary.delayed;
+    const unresolvedClientFuCount = dateFilteredClientFollowups.filter((cf: any) => {
+      const st = (cf.status || "").toLowerCase();
+      if (st === "completed" || st === "cancelled") return false;
+      const d = cf.due_date ? String(cf.due_date).split("T")[0] : "";
+      return Boolean(d && d <= todayStr);
+    }).length;
+    const unresolvedLeadFuCount = parsedAllVisibleFollowups.filter((f: any) => {
+      if (f.converted_client_id) return false;
+      const st = (f.status || "").toLowerCase();
+      if (st === "completed" || st === "cancelled" || st === "converted to client" || st === "lost") {
+        return false;
+      }
+      if (!f.hasActivityLogged && st === "pending") return false;
+      const d = f.due_date ? String(f.due_date).split("T")[0] : "";
+      return Boolean(d && d <= todayStr);
+    }).length;
+
+    const benefitBuckets: Record<
+      string,
+      { sales: number; vendorCost: number; serviceIdsSeen: Set<string> }
+    > = {};
+    for (let i = 4; i >= 0; i--) {
+      const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
+      const key = `${monthNames[d.getMonth()]} ${d.getFullYear()}`;
+      benefitBuckets[key] = { sales: 0, vendorCost: 0, serviceIdsSeen: new Set() };
+    }
+
+    visibleIssuedInvoices.forEach((inv: any) => {
+      const d = parseDateSafe(inv.issue_date || inv.created_at);
+      if (!d) return;
+      const key = `${monthNames[d.getMonth()]} ${d.getFullYear()}`;
+      if (!benefitBuckets[key]) return;
+      benefitBuckets[key].sales += Number(inv.total_amount) || 0;
+      const items = invoiceItemsByInvoice.get(inv.id) || [];
+      items.forEach((it: any) => {
+        if (it.client_service_id && !benefitBuckets[key].serviceIdsSeen.has(it.client_service_id)) {
+          benefitBuckets[key].serviceIdsSeen.add(it.client_service_id);
+          benefitBuckets[key].vendorCost += vendorCostByServiceId[it.client_service_id] || 0;
+        }
+      });
+    });
+
+    const monthlyBenefitTrend: MonthlyBenefitPoint[] = Object.entries(benefitBuckets).map(
+      ([month, val]) => {
+        const sales = Math.round(val.sales);
+        const gst = sales > 0 ? Math.round((sales * 18) / 118) : 0;
+        const net = Math.max(0, sales - gst - Math.round(val.vendorCost));
+        const tax = Math.round(net * 0.24);
+        const benefit = Math.max(0, Math.round(sales - gst - tax - val.vendorCost));
+        return { month, sales, benefit };
+      }
+    );
+
+    const demandByServiceMap = new Map<
+      string,
+      { clients: Set<string>; revenue: number; profit: number }
+    >();
+    serviceProfitability.forEach((sp) => {
+      const entry = demandByServiceMap.get(sp.serviceName) || {
+        clients: new Set<string>(),
+        revenue: 0,
+        profit: 0,
+      };
+      entry.clients.add(sp.clientId);
+      entry.revenue += sp.invoicedAmount;
+      entry.profit += sp.companyProfit;
+      demandByServiceMap.set(sp.serviceName, entry);
+    });
+    const totalDemandSales = Array.from(demandByServiceMap.values()).reduce(
+      (sum, v) => sum + v.revenue,
+      0
+    );
+    const totalDemandProfit = Array.from(demandByServiceMap.values()).reduce(
+      (sum, v) => sum + Math.max(0, v.profit),
+      0
+    );
+    const allDemandItems: TopServiceDemandItem[] = Array.from(demandByServiceMap.entries()).map(
+      ([serviceName, val]) => ({
+        serviceName,
+        clientsCount: val.clients.size,
+        revenue: Math.round(val.revenue),
+        profit: Math.round(val.profit),
+        pctOfSales:
+          totalDemandSales > 0 ? Math.round((val.revenue / totalDemandSales) * 1000) / 10 : 0,
+        pctOfProfit:
+          totalDemandProfit > 0
+            ? Math.round((Math.max(0, val.profit) / totalDemandProfit) * 1000) / 10
+            : 0,
+      })
+    );
+    const topServicesByDemand = [...allDemandItems]
+      .sort((a, b) => b.revenue - a.revenue || b.clientsCount - a.clientsCount)
+      .slice(0, 10);
+    const topServicesByProfit = [...allDemandItems]
+      .sort((a, b) => b.profit - a.profit || b.clientsCount - a.clientsCount)
+      .slice(0, 10);
+
+    const insightsSummary: ReportInsightsSummary = {
+      problemAreas: {
+        overdueInvoicesCount: problemOverdueInvoicesCount,
+        overdueInvoicesAmount: overviewKpis.overdueAmount,
+        overdueRenewalsCount,
+        delayedServicesCount,
+        unresolvedFollowupsCount: unresolvedClientFuCount + unresolvedLeadFuCount,
+      },
+      monthlyBenefitTrend,
+      topServicesByDemand,
+      topServicesByProfit,
+    };
+
     return {
       isAuthorized: true,
       currentUserRole,
@@ -2062,6 +2436,8 @@ export async function fetchComprehensiveReportsAction(
       renewalList: computedRenewals,
       clientFollowupsList,
       leadFollowupsList,
+      serviceProfitability,
+      insightsSummary,
       followupReport,
     };
   } catch (error) {

@@ -5,6 +5,7 @@ import { DashboardHeader } from "@/components/dashboard/DashboardHeader";
 import { DashboardKpiRow } from "@/components/dashboard/DashboardKpiRow";
 import { FollowupSummaryRow } from "@/components/dashboard/FollowupSummaryRow";
 import { SalesServiceAnalyticsCard } from "@/components/dashboard/SalesServiceAnalyticsCard";
+import { SalespersonPerformanceSection } from "@/components/dashboard/SalespersonPerformanceSection";
 import { RecentActivityCard } from "@/components/dashboard/RecentActivityCard";
 import { TasksAlerts } from "@/components/dashboard/TasksAlerts";
 import { DashboardData, DashboardPeriod, fetchDashboardDataAction } from "@/app/actions/dashboard";
@@ -88,6 +89,13 @@ export function DashboardClientView({
           onPeriodChange={(p) => handlePeriodChange(p as DashboardPeriod)}
         />
       </div>
+
+      {/* 4B. Salesperson Completed Services, Editable Incentives (CEO Only) & Per-Person Performance + Graph */}
+      <SalespersonPerformanceSection
+        insights={data.salespersonInsights || []}
+        userRole={userRole}
+        onIncentiveSaved={() => handlePeriodChange(selectedPeriod)}
+      />
 
       {/* 5. Row 2: Recent Activity (col-span-7) + Upcoming Tasks & Alerts (col-span-5) */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-stretch">

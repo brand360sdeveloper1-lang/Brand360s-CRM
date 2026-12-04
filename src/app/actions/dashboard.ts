@@ -3,6 +3,7 @@
 import { createClient } from "@/lib/supabase/server";
 import { createClient as createSupabaseClient } from "@supabase/supabase-js";
 import { isSupabaseConfigured } from "@/lib/supabase/config";
+import { fetchIncentiveRatesMapAction } from "@/app/actions/sales-incentives";
 
 function getServiceRoleClient() {
   const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
@@ -203,6 +204,39 @@ export interface DashboardData {
     renewalsDue: number;
     servicesPendingDocuments: number;
   };
+  salespersonInsights: SalespersonDashboardInsight[];
+}
+
+export interface CompletedServiceIncentiveItem {
+  serviceId: string;
+  serviceName: string;
+  clientId: string;
+  clientName: string;
+  completionDate: string;
+  serviceAmount: number;
+  incentivePct: number;
+  incentiveAmount: number;
+}
+
+export interface SalespersonDashboardInsight {
+  id: string;
+  name: string;
+  email: string;
+  clientsCount: number;
+  activeServicesCount: number;
+  completedServicesCount: number;
+  completedServicesAmount: number;
+  totalInvoiced: number;
+  revenueCollected: number;
+  incentivePct: number;
+  incentiveAmount: number;
+  completedServicesList: CompletedServiceIncentiveItem[];
+  monthlyTrend: {
+    month: string;
+    collected: number;
+    completedAmount: number;
+    incentive: number;
+  }[];
 }
 
 /**
@@ -381,6 +415,7 @@ export async function fetchDashboardDataAction(
         renewalsDue: 0,
         servicesPendingDocuments: 0,
       },
+      salespersonInsights: [],
     };
   }
 
@@ -511,6 +546,7 @@ export async function fetchDashboardDataAction(
     allocationsRes,
     renewalsRes,
     clientFollowupsRes,
+    incentiveConfig,
   ] = await Promise.all([
     followupsPromise,
     servicesPromise,
@@ -520,6 +556,7 @@ export async function fetchDashboardDataAction(
     allocationsPromise,
     renewalsPromise,
     clientFollowupsPromise,
+    fetchIncentiveRatesMapAction(),
   ]);
 
   if (followupsRes.error) console.error("Error fetching followups:", followupsRes.error);
@@ -1198,6 +1235,126 @@ export async function fetchDashboardDataAction(
 
   recentActivities.sort((a, b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime());
 
+  // -------------------------------------------------------------
+  // 8. PER-SALESPERSON PERFORMANCE, INCENTIVES & RESPECTIVE GRAPH
+  // -------------------------------------------------------------
+  const targetProfiles = (rawProfiles || []).filter((p: any) =>
+    isAdmin ? !ceoIds.has(p.id) : p.id === currentUserId
+  );
+
+  const clientByIdMap = new Map<string, any>(rawAllClients.map((c: any) => [c.id, c]));
+  const monthShortNames = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+
+  const salespersonInsights: SalespersonDashboardInsight[] = targetProfiles.map((p: any) => {
+    const repClients = rawAllClients.filter((c: any) => getPrimarySalespersonId(c) === p.id);
+    const repClientIds = new Set(repClients.map((c: any) => c.id));
+
+    const repInvoices = rawAllInvoices.filter((inv: any) => repClientIds.has(inv.client_id));
+    const repPayments = rawAllPayments.filter((pmt: any) => repClientIds.has(pmt.client_id));
+
+    const repTotalInvoiced = Math.round(
+      repInvoices.reduce((s: number, inv: any) => s + (Number(inv.total_amount) || 0), 0)
+    );
+    const repRevenueCollected = Math.round(
+      repPayments.reduce((s: number, pmt: any) => s + (Number(pmt.amount) || 0), 0)
+    );
+
+    const repServices = rawAllServices.filter((s: any) => {
+      if (s.service_status === "Cancelled") return false;
+      if (s.assigned_employee_id && !ceoIds.has(s.assigned_employee_id)) {
+        return s.assigned_employee_id === p.id;
+      }
+      return repClientIds.has(s.client_id);
+    });
+
+    const repActiveCount = repServices.filter(
+      (s: any) => (s.service_status || "").toLowerCase() !== "completed"
+    ).length;
+
+    const repCompletedServices = repServices.filter(
+      (s: any) => (s.service_status || "").toLowerCase() === "completed"
+    );
+
+    const defaultEmployeePct = Number(incentiveConfig.byEmployeeId?.[p.id] ?? 0);
+
+    const completedServicesList: CompletedServiceIncentiveItem[] = repCompletedServices.map((s: any) => {
+      const cl = clientByIdMap.get(s.client_id);
+      const svcAmount = Math.round(Number(s.total_amount) || Number(s.service_fee) || 0);
+      const pct =
+        incentiveConfig.byServiceId?.[s.id] !== undefined
+          ? Number(incentiveConfig.byServiceId[s.id])
+          : defaultEmployeePct;
+      const incentiveAmt = Math.round((svcAmount * pct) / 100);
+      const compDate =
+        (s.actual_completion_date || s.updated_at || s.created_at || "").split("T")[0] || "";
+      return {
+        serviceId: s.id,
+        serviceName: s.service_name || "Service",
+        clientId: s.client_id,
+        clientName: cl?.company_name || "Client",
+        completionDate: compDate,
+        serviceAmount: svcAmount,
+        incentivePct: pct,
+        incentiveAmount: incentiveAmt,
+      };
+    });
+
+    const completedServicesAmount = completedServicesList.reduce(
+      (sum, item) => sum + item.serviceAmount,
+      0
+    );
+    const totalIncentiveAmount = completedServicesList.reduce(
+      (sum, item) => sum + item.incentiveAmount,
+      0
+    );
+    const effectivePct =
+      completedServicesAmount > 0
+        ? Math.round((totalIncentiveAmount / completedServicesAmount) * 1000) / 10
+        : defaultEmployeePct;
+
+    const monthlyTrend: { month: string; collected: number; completedAmount: number; incentive: number }[] = [];
+    for (let i = 5; i >= 0; i--) {
+      const d = new Date(dateRangeInfo.currentYear, dateRangeInfo.currentMonth - i, 1);
+      const ym = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
+      const label = monthShortNames[d.getMonth()];
+
+      const mCollected = Math.round(
+        repPayments
+          .filter((pmt: any) => (pmt.payment_date || pmt.created_at || "").startsWith(ym))
+          .reduce((sum: number, pmt: any) => sum + (Number(pmt.amount) || 0), 0)
+      );
+
+      const mCompletedItems = completedServicesList.filter((item) =>
+        item.completionDate.startsWith(ym)
+      );
+      const mCompletedAmt = mCompletedItems.reduce((sum, item) => sum + item.serviceAmount, 0);
+      const mIncentive = mCompletedItems.reduce((sum, item) => sum + item.incentiveAmount, 0);
+
+      monthlyTrend.push({
+        month: label,
+        collected: mCollected,
+        completedAmount: mCompletedAmt,
+        incentive: mIncentive,
+      });
+    }
+
+    return {
+      id: p.id,
+      name: p.full_name || p.email?.split("@")[0] || "Team Member",
+      email: p.email || "",
+      clientsCount: repClients.length,
+      activeServicesCount: repActiveCount,
+      completedServicesCount: completedServicesList.length,
+      completedServicesAmount,
+      totalInvoiced: repTotalInvoiced,
+      revenueCollected: repRevenueCollected,
+      incentivePct: effectivePct,
+      incentiveAmount: totalIncentiveAmount,
+      completedServicesList,
+      monthlyTrend,
+    };
+  });
+
   return {
     period,
     dateRange: {
@@ -1326,5 +1483,6 @@ export async function fetchDashboardDataAction(
       renewalsDue: renewalsDueCount,
       servicesPendingDocuments: pendingServicesCount,
     },
+    salespersonInsights,
   };
 }

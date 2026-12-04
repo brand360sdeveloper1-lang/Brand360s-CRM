@@ -199,15 +199,222 @@ export function ReportsBottomSections({
           ];
         });
 
-        drawPdfTable(
+        if (list.length > 0) {
+          clientRows.push([
+            "",
+            `TOTAL (${list.length} Clients)`,
+            "",
+            "",
+            "",
+            `${list.reduce((s, c) => s + c.servicesCount, 0)} services`,
+            [
+              `C: Rs.${totalContract.toLocaleString("en-IN")}`,
+              `I: Rs.${totalInvoiced.toLocaleString("en-IN")}`,
+              `R: Rs.${totalCollected.toLocaleString("en-IN")}`,
+              `D: Rs.${totalDue.toLocaleString("en-IN")}`,
+            ].join("\n"),
+            "",
+          ]);
+        }
+
+        y = drawPdfTable(
           doc,
           y,
-          `Registered Clients Master Table (${list.length} Accounts)`,
+          `1. Registered Clients Master Table (${list.length} Accounts)`,
           clientCols,
           clientRows,
           reportTitle,
           selectedMonth,
           "No client accounts recorded for the selected period."
+        );
+
+        const clientNameSet = new Set(list.map((c) => (c.companyName || "").toLowerCase()));
+        const clientIdSet = new Set(list.map((c) => c.id));
+
+        // 2. Client Assigned Services Breakdown
+        const clientServices = serviceList.filter((s) =>
+          clientNameSet.has((s.companyName || "").toLowerCase())
+        );
+        const svcTotalAmt = clientServices.reduce((s, item) => s + (item.totalAmount || 0), 0);
+        const cSvcCols: PdfCol[] = [
+          { header: "#", width: 10, align: "center" },
+          { header: "Client / Company", width: 52 },
+          { header: "Service Name", width: 56 },
+          { header: "Category", width: 38 },
+          { header: "Assigned Rep", width: 32 },
+          { header: "Start Date", width: 24 },
+          { header: "Due Date", width: 24 },
+          { header: "Amount (Rs.)", width: 22, align: "right" },
+          { header: "Status", width: 19, align: "center" },
+        ];
+        const cSvcRows = clientServices.map((s, i) => [
+          String(i + 1),
+          s.companyName || "Client",
+          s.serviceName || "Service",
+          s.category || "General",
+          s.assignedRep || "Unassigned",
+          s.startDate || "—",
+          s.dueDate || "—",
+          `Rs. ${(s.totalAmount || 0).toLocaleString("en-IN")}`,
+          s.status || "Pending",
+        ]);
+        if (clientServices.length > 0) {
+          cSvcRows.push([
+            "",
+            `TOTAL (${clientServices.length} Services)`,
+            "",
+            "",
+            "",
+            "",
+            "",
+            `Rs. ${svcTotalAmt.toLocaleString("en-IN")}`,
+            "",
+          ]);
+        }
+        y = drawPdfTable(
+          doc,
+          y,
+          `2. Services Assigned to Clients (${clientServices.length})`,
+          cSvcCols,
+          cSvcRows,
+          reportTitle,
+          selectedMonth,
+          "No services assigned for these clients."
+        );
+
+        // 3. Client Invoices & Dues Schedule
+        const clientInvoices = invoiceList.filter((inv) =>
+          clientNameSet.has((inv.companyName || "").toLowerCase())
+        );
+        const cInvCols: PdfCol[] = [
+          { header: "#", width: 10, align: "center" },
+          { header: "Invoice #", width: 34 },
+          { header: "Client & Code", width: 58 },
+          { header: "Issue Date", width: 26 },
+          { header: "Due Date", width: 26 },
+          { header: "Total Amount", width: 32, align: "right" },
+          { header: "Amount Paid", width: 32, align: "right" },
+          { header: "Balance Due", width: 32, align: "right" },
+          { header: "Status", width: 27, align: "center" },
+        ];
+        const cInvRows = clientInvoices.map((inv, i) => [
+          String(i + 1),
+          inv.invoiceNumber,
+          `${inv.companyName} (${inv.clientCode})`,
+          inv.issueDate || "—",
+          inv.dueDate || "—",
+          `Rs. ${inv.totalAmount.toLocaleString("en-IN")}`,
+          `Rs. ${inv.amountPaid.toLocaleString("en-IN")}`,
+          `Rs. ${inv.balanceDue.toLocaleString("en-IN")}`,
+          inv.status,
+        ]);
+        if (clientInvoices.length > 0) {
+          cInvRows.push([
+            "",
+            `TOTAL (${clientInvoices.length})`,
+            "",
+            "",
+            "",
+            `Rs. ${clientInvoices.reduce((s, i) => s + i.totalAmount, 0).toLocaleString("en-IN")}`,
+            `Rs. ${clientInvoices.reduce((s, i) => s + i.amountPaid, 0).toLocaleString("en-IN")}`,
+            `Rs. ${clientInvoices.reduce((s, i) => s + i.balanceDue, 0).toLocaleString("en-IN")}`,
+            "",
+          ]);
+        }
+        y = drawPdfTable(
+          doc,
+          y,
+          `3. Client Invoices & Payment Status (${clientInvoices.length})`,
+          cInvCols,
+          cInvRows,
+          reportTitle,
+          selectedMonth,
+          "No invoices recorded for these clients."
+        );
+
+        // 4. Client Payment Receipts
+        const clientPmts = paymentList.filter((p) => clientIdSet.has(p.clientId));
+        const cPmtCols: PdfCol[] = [
+          { header: "#", width: 10, align: "center" },
+          { header: "Client & Code", width: 48 },
+          { header: "Payment Date", width: 26 },
+          { header: "Method", width: 34 },
+          { header: "Transaction Ref", width: 36 },
+          { header: "Allocated Invoices", width: 44 },
+          { header: "Verified By", width: 32 },
+          { header: "Amount (Rs.)", width: 27, align: "right" },
+          { header: "Status", width: 20, align: "center" },
+        ];
+        const cPmtRows = clientPmts.map((p, i) => [
+          String(i + 1),
+          `${p.companyName}\n${p.clientCode || "—"}`,
+          p.paymentDate || "—",
+          p.paymentMethod || "Bank Transfer",
+          p.transactionRef || "—",
+          p.allocatedInvoices || "On Account",
+          p.verifiedBy || p.recordedBy || "—",
+          `Rs. ${(p.amount || 0).toLocaleString("en-IN")}`,
+          p.status || "Verified",
+        ]);
+        if (clientPmts.length > 0) {
+          cPmtRows.push([
+            "",
+            `TOTAL (${clientPmts.length} Payments)`,
+            "",
+            "",
+            "",
+            "",
+            "",
+            `Rs. ${clientPmts.reduce((s, p) => s + (p.amount || 0), 0).toLocaleString("en-IN")}`,
+            "",
+          ]);
+        }
+        y = drawPdfTable(
+          doc,
+          y,
+          `4. Client Payment History (${clientPmts.length})`,
+          cPmtCols,
+          cPmtRows,
+          reportTitle,
+          selectedMonth,
+          "No payment receipts recorded for these clients."
+        );
+
+        // 5. Client Follow-ups & Renewals
+        const clientFus = clientFollowupsList.filter((cf) =>
+          clientNameSet.has((cf.companyName || "").toLowerCase())
+        );
+        const cFuCols: PdfCol[] = [
+          { header: "#", width: 10, align: "center" },
+          { header: "Client", width: 46 },
+          { header: "Contact Person", width: 36 },
+          { header: "Follow-up Title", width: 58 },
+          { header: "Type", width: 22 },
+          { header: "Assigned To", width: 34 },
+          { header: "Due Date", width: 26 },
+          { header: "Notes", width: 25 },
+          { header: "Status", width: 20, align: "center" },
+        ];
+        const cFuRows = clientFus.map((cf, i) => [
+          String(i + 1),
+          cf.companyName,
+          cf.contactPerson || "—",
+          cf.title,
+          cf.followUpType,
+          cf.assignedTo,
+          cf.dueDate || "—",
+          cf.notes || "—",
+          cf.status,
+        ]);
+        drawPdfTable(
+          doc,
+          y,
+          `5. Client Follow-ups (${clientFus.length})`,
+          cFuCols,
+          cFuRows,
+          reportTitle,
+          selectedMonth,
+          "No client follow-ups recorded for these clients."
         );
       } else if (type === "followups") {
         const leadsFiltered = leadFollowupsList.filter(
@@ -360,6 +567,20 @@ export function ReportsBottomSections({
           p.notes || "—",
           p.status || "Verified",
         ]);
+        if (list.length > 0) {
+          pmtRows.push([
+            "",
+            `TOTAL (${list.length} Receipts)`,
+            "",
+            `Rs. ${totalPaid.toLocaleString("en-IN")}`,
+            "",
+            "",
+            "",
+            "",
+            "",
+            "",
+          ]);
+        }
 
         y = drawPdfTable(
           doc,
@@ -396,6 +617,20 @@ export function ReportsBottomSections({
           `Rs. ${inv.balanceDue.toLocaleString("en-IN")}`,
           inv.status,
         ]);
+        if (invFiltered.length > 0) {
+          const totalInvPaid = invFiltered.reduce((s, inv) => s + (inv.amountPaid || 0), 0);
+          invRows.push([
+            "",
+            `TOTAL (${invFiltered.length})`,
+            "",
+            "",
+            "",
+            `Rs. ${totalInvAmt.toLocaleString("en-IN")}`,
+            `Rs. ${totalInvPaid.toLocaleString("en-IN")}`,
+            `Rs. ${totalInvBal.toLocaleString("en-IN")}`,
+            "",
+          ]);
+        }
 
         y = drawPdfTable(
           doc,
@@ -425,6 +660,18 @@ export function ReportsBottomSections({
             `Rs. ${m.received.toLocaleString("en-IN")}`,
             `Rs. ${m.paymentDue.toLocaleString("en-IN")}`,
             `${m.collectionRate}%`,
+          ]);
+          const mbInv = monthlyRevenue.reduce((s, m) => s + m.invoiced, 0);
+          const mbRec = monthlyRevenue.reduce((s, m) => s + m.received, 0);
+          const mbDue = monthlyRevenue.reduce((s, m) => s + m.paymentDue, 0);
+          const mbRate = mbInv > 0 ? Math.min(100, Math.round((mbRec / mbInv) * 100)) : 0;
+          mbRows.push([
+            "",
+            `TOTAL (${monthlyRevenue.length} Months)`,
+            `Rs. ${mbInv.toLocaleString("en-IN")}`,
+            `Rs. ${mbRec.toLocaleString("en-IN")}`,
+            `Rs. ${mbDue.toLocaleString("en-IN")}`,
+            `${mbRate}%`,
           ]);
           drawPdfTable(
             doc,
@@ -479,6 +726,19 @@ export function ReportsBottomSections({
           `Rs. ${(s.totalAmount || 0).toLocaleString("en-IN")}`,
           s.status,
         ]);
+        if (svcsFiltered.length > 0) {
+          svcRows.push([
+            "",
+            `TOTAL (${svcsFiltered.length} Services)`,
+            "",
+            "",
+            "",
+            "",
+            "",
+            `Rs. ${totalSvcVal.toLocaleString("en-IN")}`,
+            "",
+          ]);
+        }
 
         y = drawPdfTable(
           doc,
@@ -517,6 +777,20 @@ export function ReportsBottomSections({
           r.renewalStatus || "Pending",
           r.paymentStatus || "Unpaid",
         ]);
+        if (rensFiltered.length > 0) {
+          renRows.push([
+            "",
+            `TOTAL (${rensFiltered.length} Renewals)`,
+            "",
+            "",
+            "",
+            "",
+            `Rs. ${totalRenVal.toLocaleString("en-IN")}`,
+            "",
+            "",
+            "",
+          ]);
+        }
 
         drawPdfTable(
           doc,
