@@ -18,6 +18,8 @@ import {
   ChevronDown,
   ChevronRight,
   RefreshCw,
+  Download,
+  X,
 } from "lucide-react";
 import { ClientRecord, ClientServiceItem } from "@/data/mockClients";
 import { formatINR, cn } from "@/lib/utils";
@@ -205,6 +207,38 @@ export function ClientsTable({
 
   const [stageModalServiceId, setStageModalServiceId] = useState<string | null>(null);
   const [assignModalClient, setAssignModalClient] = useState<{ id: string; name: string } | null>(null);
+  const [docModalTarget, setDocModalTarget] = useState<{
+    clientId: string;
+    clientName: string;
+    serviceId: string;
+    serviceName: string;
+  } | null>(null);
+  const [serviceDocs, setServiceDocs] = useState<any[]>([]);
+  const [loadingDocs, setLoadingDocs] = useState(false);
+  const [previewDoc, setPreviewDoc] = useState<{ fileName: string; fileUrl: string } | null>(null);
+
+  const openServiceDocsModal = async (
+    clientId: string,
+    clientName: string,
+    serviceId: string,
+    serviceName: string
+  ) => {
+    setDocModalTarget({ clientId, clientName, serviceId, serviceName });
+    setPreviewDoc(null);
+    setLoadingDocs(true);
+    try {
+      const supabase = (await import("@/lib/supabase/client")).createClient();
+      const { data } = await supabase
+        .from("documents")
+        .select("id, document_type, file_name, file_url, file_size, created_at")
+        .eq("client_service_id", serviceId)
+        .order("created_at", { ascending: false });
+      setServiceDocs(data || []);
+    } finally {
+      setLoadingDocs(false);
+    }
+  };
+
   const [createInvoiceService, setCreateInvoiceService] = useState<{
     clientId: string;
     clientName: string;
@@ -599,6 +633,9 @@ export function ClientsTable({
                                       <th className="py-2 px-3.5 text-center" title="Target delivery date for service fulfillment (working days only)">
                                         TARGET DATE
                                       </th>
+                                      <th className="py-2 px-3.5 text-center whitespace-nowrap">
+                                        CLIENT DOCUMENTS
+                                      </th>
                                     </tr>
                                   </thead>
                                   <tbody className="divide-y divide-slate-100 text-slate-700">
@@ -830,10 +867,31 @@ export function ClientsTable({
                                               onDateUpdated={() => onRefresh?.()}
                                             />
                                           </td>
+                                          <td className="py-2.5 px-3.5 text-center align-middle whitespace-nowrap">
+                                            <button
+                                              type="button"
+                                              onClick={() =>
+                                                openServiceDocsModal(
+                                                  client.id,
+                                                  client.companyName,
+                                                  service.id,
+                                                  service.service_name
+                                                )
+                                              }
+                                              className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border border-slate-200 bg-white hover:bg-sky-50 hover:border-sky-200 text-slate-700 hover:text-[#0481A2] text-[11px] font-semibold transition-colors cursor-pointer"
+                                            >
+                                              <FileText size={12} className="text-[#0481A2]" />
+                                              <span>
+                                                {Array.isArray((service as any).documents)
+                                                  ? `${(service as any).documents.length} ${(service as any).documents.length === 1 ? "File" : "Files"}`
+                                                  : "View Files"}
+                                              </span>
+                                            </button>
+                                          </td>
                                         </tr>
                                         {isCyclesExpanded && serviceCycles.length > 0 && (
                                           <tr className="bg-slate-50/40">
-                                            <td colSpan={8} className="px-6 py-2.5">
+                                            <td colSpan={9} className="px-6 py-2.5">
                                               <div className="rounded-xl border border-slate-200 bg-white overflow-hidden">
                                                 <div className="px-3 py-1.5 bg-[#EAF3FF] border-b border-slate-200 flex items-center gap-1.5 text-[11px] font-bold text-[#243E76]">
                                                   <RefreshCw size={12} className="text-[#0481A2]" />
@@ -977,6 +1035,140 @@ export function ClientsTable({
             onRefresh?.();
           }}
         />
+      )}
+      {docModalTarget && (
+        <div
+          className="fixed inset-0 z-[9999] bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4"
+          onClick={() => {
+            setDocModalTarget(null);
+            setPreviewDoc(null);
+          }}
+        >
+          <div
+            className="bg-white rounded-2xl shadow-2xl border border-slate-200 w-full max-w-3xl max-h-[85vh] flex flex-col overflow-hidden"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="px-5 py-4 border-b border-slate-100 flex items-center justify-between bg-slate-50/70 shrink-0">
+              <div className="flex items-center gap-2.5">
+                <FileText size={16} className="text-[#0481A2]" />
+                <div>
+                  <h3 className="text-sm font-bold text-slate-900">Client Documents</h3>
+                  <p className="text-[11px] text-slate-500">
+                    {docModalTarget.clientName} • {docModalTarget.serviceName}
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  setDocModalTarget(null);
+                  setPreviewDoc(null);
+                }}
+                className="p-1.5 text-slate-400 hover:text-slate-700 rounded-lg hover:bg-slate-100 cursor-pointer"
+              >
+                <X size={16} />
+              </button>
+            </div>
+
+            <div className="p-5 overflow-y-auto flex-1 space-y-4">
+              {previewDoc ? (
+                <div className="space-y-3">
+                  <div className="flex items-center justify-between">
+                    <button
+                      type="button"
+                      onClick={() => setPreviewDoc(null)}
+                      className="text-xs font-semibold text-[#0481A2] hover:underline cursor-pointer"
+                    >
+                      ← Back to Documents
+                    </button>
+                    <a
+                      href={previewDoc.fileUrl}
+                      download={previewDoc.fileName}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#0481A2] text-white text-xs font-semibold"
+                    >
+                      <Download size={13} />
+                      <span>Download</span>
+                    </a>
+                  </div>
+                  {previewDoc.fileName.toLowerCase().endsWith(".pdf") ? (
+                    <iframe
+                      src={previewDoc.fileUrl}
+                      title={previewDoc.fileName}
+                      className="w-full h-[58vh] rounded-xl border border-slate-200 bg-white"
+                    />
+                  ) : /\.(png|jpe?g|webp|gif|svg)$/i.test(previewDoc.fileName) ? (
+                    <div className="bg-slate-100 rounded-xl p-4 flex items-center justify-center max-h-[58vh] overflow-auto">
+                      <img
+                        src={previewDoc.fileUrl}
+                        alt={previewDoc.fileName}
+                        className="max-w-full max-h-[52vh] object-contain rounded-lg"
+                      />
+                    </div>
+                  ) : (
+                    <div className="p-8 text-center border border-slate-200 rounded-xl bg-slate-50 space-y-2">
+                      <p className="text-xs font-semibold text-slate-800">{previewDoc.fileName}</p>
+                      <p className="text-xs text-slate-500">Preview is unavailable for this file type.</p>
+                    </div>
+                  )}
+                </div>
+              ) : loadingDocs ? (
+                <p className="text-xs text-slate-400 text-center py-8">Loading documents...</p>
+              ) : serviceDocs.length === 0 ? (
+                <div className="p-8 text-center border border-dashed border-slate-200 rounded-xl bg-slate-50/50">
+                  <p className="text-xs text-slate-500">No documents uploaded for this service yet.</p>
+                </div>
+              ) : (
+                <div className="space-y-2">
+                  {serviceDocs.map((doc) => (
+                    <div
+                      key={doc.id}
+                      className="p-3 rounded-xl border border-slate-200 bg-slate-50/50 flex items-center justify-between gap-3 text-xs"
+                    >
+                      <div className="min-w-0">
+                        <p className="font-semibold text-slate-900 truncate">{doc.file_name}</p>
+                        <p className="text-[11px] text-slate-500">
+                          {doc.document_type || "Document"} • Uploaded{" "}
+                          {new Date(doc.created_at).toLocaleDateString("en-IN")}
+                        </p>
+                      </div>
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">
+                          Received
+                        </span>
+                        {doc.file_url && (
+                          <>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setPreviewDoc({ fileName: doc.file_name, fileUrl: doc.file_url })
+                              }
+                              className="p-1.5 text-slate-500 hover:text-[#0481A2] hover:bg-sky-50 rounded-lg cursor-pointer"
+                              title="Preview"
+                            >
+                              <Eye size={14} />
+                            </button>
+                            <a
+                              href={doc.file_url}
+                              download={doc.file_name}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="p-1.5 text-slate-500 hover:text-[#0481A2] hover:bg-sky-50 rounded-lg"
+                              title="Download"
+                            >
+                              <Download size={14} />
+                            </a>
+                          </>
+                        )}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
       )}
     </div>
   );

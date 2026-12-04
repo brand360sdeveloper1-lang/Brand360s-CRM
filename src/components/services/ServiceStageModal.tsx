@@ -16,7 +16,14 @@ import {
   Send,
   History,
   TrendingUp,
+  Star,
+  MessageSquare,
 } from "lucide-react";
+import {
+  fetchServiceReviewRequestAction,
+  logGoogleReviewRequestAction,
+  ReviewRequestSummary,
+} from "@/app/actions/reviewRequests";
 import { formatINR, cn } from "@/lib/utils";
 import { useToast } from "@/components/common/ToastProvider";
 import { useModalScrollLock } from "@/lib/hooks/useModalScrollLock";
@@ -48,6 +55,9 @@ export function ServiceStageModal({
   const [selectedRevertIndex, setSelectedRevertIndex] = useState<number | null>(null);
   const [activeSubTab, setActiveSubTab] = useState<"stages" | "history">("stages");
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [reviewSummary, setReviewSummary] = useState<ReviewRequestSummary | null>(null);
+  const [showReviewConfirmModal, setShowReviewConfirmModal] = useState(false);
+  const [isSendingReview, setIsSendingReview] = useState(false);
 
   const { success, error: toastError } = useToast();
   const reqIdRef = useRef(0);
@@ -91,8 +101,21 @@ export function ServiceStageModal({
     } else {
       setData(null);
       setErrorMessage(null);
+      setReviewSummary(null);
+      setShowReviewConfirmModal(false);
     }
   }, [isOpen, serviceId]);
+
+  useEffect(() => {
+    if (
+      isOpen &&
+      data?.serviceId &&
+      data?.serviceStatus === "Completed" &&
+      (data?.progressPercentage || 0) >= 100
+    ) {
+      fetchServiceReviewRequestAction(data.serviceId, data.clientId).then(setReviewSummary);
+    }
+  }, [isOpen, data?.serviceId, data?.clientId, data?.serviceStatus, data?.progressPercentage]);
 
   if (!isOpen || !serviceId) return null;
 
@@ -463,6 +486,57 @@ export function ServiceStageModal({
                     </button>
                   )}
                 </div>
+
+                {/* Customer Review Request (Only when Completed & 100%) */}
+                {data?.serviceStatus === "Completed" && (data?.progressPercentage || 0) >= 100 && (
+                  <div className="p-4 rounded-xl border border-amber-200/80 bg-amber-50/40 space-y-3">
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="flex items-center gap-2">
+                        <div className="w-7 h-7 rounded-lg bg-amber-100 text-amber-600 flex items-center justify-center">
+                          <Star size={14} className="fill-amber-500 text-amber-500" />
+                        </div>
+                        <div>
+                          <p className="text-xs font-bold text-slate-900">Customer Review Request</p>
+                          <p className="text-[11px] text-slate-500">
+                            Invite {data.clientName} to share a Google Review via WhatsApp
+                          </p>
+                        </div>
+                      </div>
+                      <span
+                        className={cn(
+                          "px-2.5 py-0.5 rounded-full text-[10px] font-semibold border",
+                          reviewSummary?.status === "Sent" || reviewSummary?.status === "Resent"
+                            ? "bg-emerald-50 text-emerald-700 border-emerald-200"
+                            : reviewSummary?.status === "Failed"
+                              ? "bg-rose-50 text-rose-700 border-rose-200"
+                              : "bg-slate-100 text-slate-600 border-slate-200"
+                        )}
+                      >
+                        {reviewSummary?.status || "Not Sent"}
+                      </span>
+                    </div>
+
+                    <div className="flex items-center justify-between gap-3 pt-1">
+                      <span className="text-[11px] text-slate-500">
+                        {reviewSummary?.attempts
+                          ? `Attempts: ${reviewSummary.attempts}${reviewSummary.lastSentAt ? ` • Last: ${new Date(reviewSummary.lastSentAt).toLocaleDateString("en-IN")}` : ""}`
+                          : "No review request sent yet."}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => setShowReviewConfirmModal(true)}
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#0481A2] hover:bg-[#036c88] text-white text-xs font-semibold transition-colors cursor-pointer shrink-0"
+                      >
+                        <MessageSquare size={13} />
+                        <span>
+                          {reviewSummary && reviewSummary.attempts > 0
+                            ? "Resend Review Request via WhatsApp"
+                            : "Send Review Request via WhatsApp"}
+                        </span>
+                      </button>
+                    </div>
+                  </div>
+                )}
               </div>
             )}
 
@@ -537,6 +611,115 @@ export function ServiceStageModal({
           </button>
         </div>
       </div>
+
+      {/* Google Review Request Confirmation Modal */}
+      {showReviewConfirmModal && data && (() => {
+        const phone = reviewSummary?.recipientPhone || reviewSummary?.clientPhone || "";
+        const cleanPhone = phone.replace(/[^\d]/g, "");
+        const reviewUrl = reviewSummary?.reviewUrl || "https://g.page/r/brand360s/review";
+        const message = `Hi ${data.clientName},\n\nThank you for choosing Brand360s!\n\nWe appreciate your trust in our services. We would love to hear your honest feedback about your experience working with us.\n\nYou can share your experience through Google here:\n\n${reviewUrl}\n\nThank you for your valuable support!\n\nTeam Brand360s`;
+        const isResend = (reviewSummary?.attempts || 0) > 0;
+
+        return (
+          <div
+            className="fixed inset-0 z-[10000] bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4"
+            onClick={() => !isSendingReview && setShowReviewConfirmModal(false)}
+          >
+            <div
+              className="bg-white rounded-2xl shadow-2xl border border-slate-200 max-w-lg w-full overflow-hidden"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div className="px-5 py-4 border-b border-slate-100 flex items-center justify-between bg-slate-50/70">
+                <div className="flex items-center gap-2">
+                  <Star size={16} className="fill-amber-500 text-amber-500" />
+                  <h3 className="text-sm font-bold text-slate-900">
+                    {isResend ? "Resend Google Review Request" : "Send Google Review Request"}
+                  </h3>
+                </div>
+                <button
+                  type="button"
+                  disabled={isSendingReview}
+                  onClick={() => setShowReviewConfirmModal(false)}
+                  className="text-slate-400 hover:text-slate-600 p-1 rounded-lg cursor-pointer"
+                >
+                  <X size={16} />
+                </button>
+              </div>
+
+              <div className="p-5 space-y-4 text-xs">
+                <div className="p-3 rounded-xl bg-slate-50 border border-slate-200 space-y-1.5">
+                  <div className="flex justify-between">
+                    <span className="text-slate-500">Client:</span>
+                    <span className="font-semibold text-slate-900">{data.clientName}</span>
+                  </div>
+                  <div className="flex justify-between">
+                    <span className="text-slate-500">WhatsApp Number:</span>
+                    <span className="font-semibold text-slate-900">{phone || "Not registered"}</span>
+                  </div>
+                </div>
+
+                <div>
+                  <label className="block font-semibold text-slate-700 mb-1.5">Message Preview</label>
+                  <pre className="whitespace-pre-wrap font-sans text-xs text-slate-700 bg-slate-50 border border-slate-200 rounded-xl p-3.5 max-h-52 overflow-y-auto">
+                    {message}
+                  </pre>
+                </div>
+
+                <div className="flex justify-end gap-2 pt-2 border-t border-slate-100">
+                  <button
+                    type="button"
+                    disabled={isSendingReview}
+                    onClick={() => setShowReviewConfirmModal(false)}
+                    className="px-4 py-2 rounded-lg border border-slate-200 text-slate-700 font-semibold hover:bg-slate-50 cursor-pointer"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="button"
+                    disabled={isSendingReview}
+                    onClick={async () => {
+                      if (isSendingReview) return;
+                      setIsSendingReview(true);
+                      try {
+                        const waUrl = cleanPhone
+                          ? `https://wa.me/${cleanPhone}?text=${encodeURIComponent(message)}`
+                          : `https://api.whatsapp.com/send?text=${encodeURIComponent(message)}`;
+                        window.open(waUrl, "_blank", "noopener,noreferrer");
+
+                        const logRes = await logGoogleReviewRequestAction({
+                          clientId: data.clientId,
+                          serviceId: data.serviceId,
+                          recipientPhone: phone || "N/A",
+                          isResend,
+                        });
+                        setReviewSummary((prev) => ({
+                          status: (logRes.status as ReviewRequestSummary["status"]) || (isResend ? "Resent" : "Sent"),
+                          attempts: logRes.attempts || (prev?.attempts || 0) + 1,
+                          lastSentAt: new Date().toISOString(),
+                          recipientPhone: phone || null,
+                          clientPhone: phone || null,
+                          reviewUrl,
+                        }));
+                        setShowReviewConfirmModal(false);
+                        success(
+                          "WhatsApp Opened",
+                          "Review request prepared in WhatsApp and logged to audit history."
+                        );
+                      } finally {
+                        setIsSendingReview(false);
+                      }
+                    }}
+                    className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-[#0481A2] hover:bg-[#036c88] text-white font-semibold disabled:opacity-50 cursor-pointer"
+                  >
+                    {isSendingReview ? <Loader2 size={13} className="animate-spin" /> : <MessageSquare size={13} />}
+                    <span>{isResend ? "Confirm & Resend" : "Confirm & Open WhatsApp"}</span>
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+        );
+      })()}
     </div>
   );
 
