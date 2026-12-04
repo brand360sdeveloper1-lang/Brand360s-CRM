@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { CheckCircle2, Clock, ArrowUpRight, Link2, ArrowRightLeft, CheckCircle, Edit3, RotateCcw, Receipt, FileText, XCircle, Plus } from "lucide-react";
+import { CheckCircle2, Clock, ArrowUpRight, Link2, ArrowRightLeft, CheckCircle, Edit3, RotateCcw, Receipt, FileText, XCircle, Plus, ShieldCheck } from "lucide-react";
 import { formatINR } from "@/lib/utils";
 
 interface PaymentTransactionsTableProps {
@@ -10,6 +10,7 @@ interface PaymentTransactionsTableProps {
   onPreviewInvoice: (invoiceId: string) => void;
   onEditPayment?: (payment: any) => void;
   onReversePayment?: (payment: any) => void;
+  onVerifyPayment?: (payment: any) => void;
   onViewReceipt?: (payment: any) => void;
   isAdmin?: boolean;
 }
@@ -20,6 +21,7 @@ export function PaymentTransactionsTable({
   onPreviewInvoice,
   onEditPayment,
   onReversePayment,
+  onVerifyPayment,
   onViewReceipt,
   isAdmin = false,
 }: PaymentTransactionsTableProps) {
@@ -313,6 +315,20 @@ export function PaymentTransactionsTable({
                     {/* Actions Column: Non-allocation transaction actions only (View Receipt, View Invoice, Edit, Reverse) */}
                     <td className="py-2.5 px-2 text-center whitespace-nowrap align-middle">
                       <div className="flex items-center justify-center gap-1.5">
+                        {/* 0. Verify / Reject Pending Payment (Admin/CEO only) */}
+                        {isAdmin &&
+                          onVerifyPayment &&
+                          (p.status === "Pending Verification" || p.status === "Pending") && (
+                            <button
+                              onClick={() => onVerifyPayment(p)}
+                              className="p-1 rounded-md text-amber-600 hover:text-emerald-700 hover:bg-emerald-50 transition-colors cursor-pointer"
+                              title="Verify / Reject Payment"
+                              aria-label="Verify Payment"
+                            >
+                              <ShieldCheck size={14} />
+                            </button>
+                          )}
+
                         {/* 1. View Payment Receipt — Blue icon (#077EA1 / #0481A2) */}
                         {onViewReceipt && (
                           <button

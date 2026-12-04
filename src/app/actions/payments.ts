@@ -1670,6 +1670,7 @@ export async function editPaymentAction(params: EditPaymentParams): Promise<Paym
   return { success: true };
 }
 
+
 /**
  * Feature 014: Reverse Payment Transaction
  * Reverts all invoice allocations, recalculates balances, and marks payment status = 'Reversed'
@@ -1856,4 +1857,119 @@ export async function reversePaymentAction(params: ReversePaymentParams): Promis
   revalidatePath("/reports");
 
   return { success: true };
+}
+
+
+export async function verifyPaymentAction(input: {
+  paymentId: string;
+  decision: "Verified" | "Rejected";
+  rejectionReason?: string;
+}): Promise<{ success?: boolean; error?: string }> {
+  if (!isSupabaseConfigured()) {
+    return { error: "Supabase is not configured." };
+  }
+
+  const supabase = await createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+
+  if (!user) {
+    return { error: "Authentication required." };
+  }
+
+  const { data: profile } = await supabase
+    .from("profiles")
+    .select("role, full_name")
+    .eq("id", user.id)
+    .single();
+
+  const role = (profile?.role || "").toLowerCase();
+  if (role !== "admin" && role !== "ceo") {
+    return { error: "Only Admin or CEO can verify or reject payments." };
+  }
+
+  if (input.decision === "Rejected" && !input.rejectionReason?.trim()) {
+    return { error: "A rejection reason is required when rejecting a payment." };
+  }
+
+  const { data: payment, error: fetchError } = await supabase
+    .from("payments")
+    .select("id, client_id, amount, status, notes")
+    .eq("id", input.paymentId)
+    .single();
+
+  if (fetchError || !payment) {
+    return { error: "Payment record not found." };
+  }
+
+  if (payment.status !== "Pending Verification" && payment.status !== "Pending") {
+    return {
+      error: `Payment is already ${payment.status} and cannot be verified again.`,
+    };
+  }
+
+  const updatedNotes =
+    input.decision === "Rejected"
+      ? [payment.notes, `[Rejected by ${profile?.full_name || "Admin"}: ${input.rejectionReason?.trim()}]`]
+          .filter(Boolean)
+          .join("\n")
+      : payment.notes;
+
+  const { error: updateError } = await supabase
+    .from("payments")
+    .update({
+      status: input.decision,
+      notes: updatedNotes,
+    })
+    .eq("id", input.paymentId)
+    .in("status", ["Pending Verification", "Pending"]);
+
+  if (updateError) {
+    return { error: updateError.message };
+  }
+
+  await recordAuditLog({
+    action: "UPDATE",
+    entityType: "payment",
+    entityId: input.paymentId,
+    details: {
+      event: input.decision === "Verified" ? "PAYMENT_VERIFIED" : "PAYMENT_REJECTED",
+      client_id: payment.client_id,
+      amount: payment.amount,
+      decision: input.decision,
+      rejection_reason: input.rejectionReason?.trim() || null,
+      verified_by: user.id,
+      verified_at: new Date().toISOString(),
+    },
+  });
+
+  revalidatePath("/payments");
+  revalidatePath("/invoices");
+  revalidatePath("/clients");
+  if (payment.client_id) {
+    revalidatePath(`/clients/${payment.client_id}`);
+  }
+  revalidatePath("/dashboard");
+  revalidatePath("/reports");
+
+  return { success: true };
+}
+
+
+
+
+
+export async function fetchPaymentsBundleAction() {
+  const [{ fetchClientsAction }, { fetchOverallFinancialSummaryAction }] = await Promise.all([
+    import("@/app/actions/clients"),
+    import("@/app/actions/overall-financials"),
+  ]);
+  const [overallSummary, clientsList, payments, installments] = await Promise.all([
+    fetchOverallFinancialSummaryAction(),
+    fetchClientsAction(),
+    fetchPaymentsAction(),
+    fetchAllInstallmentsAction(),
+  ]);
+  return { overallSummary, clientsList, payments, installments };
 }

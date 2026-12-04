@@ -4,17 +4,19 @@ import { useEffect, useState, useCallback, useRef, useMemo } from "react";
 import { CreditCard, Calendar, Layers } from "lucide-react";
 import {
   fetchPaymentsAction,
+  fetchPaymentsBundleAction,
   fetchAllInstallmentsAction,
   deleteInstallmentAction,
 } from "@/app/actions/payments";
-import { getCurrentUserProfileAction } from "@/app/actions/profile";
+import { useUserProfile } from "@/components/layout/UserProfileContext";
 import { fetchOverallFinancialSummaryAction, OverallFinancialSummary } from "@/app/actions/overall-financials";
 import { fetchClientsAction } from "@/app/actions/clients";
 import { PaymentsHeader } from "@/components/payments/PaymentsHeader";
 import { PaymentStatsCards } from "@/components/payments/PaymentStatsCards";
 import { PaymentFilters } from "@/components/payments/PaymentFilters";
 import Link from "next/link";
-import { ArrowUpRight, FileText } from "lucide-react";
+import { ArrowUpRight, FileText, ShieldCheck, X } from "lucide-react";
+import { verifyPaymentAction } from "@/app/actions/payments";
 import { PaymentTransactionsTable } from "@/components/payments/PaymentTransactionsTable";
 import { InstallmentSchedulesTable } from "@/components/payments/InstallmentSchedulesTable";
 import { InvoiceAllocationsTable } from "@/components/payments/InvoiceAllocationsTable";
@@ -41,6 +43,10 @@ export default function PaymentsPage() {
   const [isInstallmentsLoading, setIsInstallmentsLoading] = useState(true);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [isAdmin, setIsAdmin] = useState(false);
+  const [verifyingPayment, setVerifyingPayment] = useState<any | null>(null);
+  const [verifyMode, setVerifyMode] = useState<"verify" | "reject">("verify");
+  const [rejectionReason, setRejectionReason] = useState("");
+  const [isVerifying, setIsVerifying] = useState(false);
 
   // Filters
   const [searchQuery, setSearchQuery] = useState("");
@@ -101,71 +107,45 @@ export default function PaymentsPage() {
 
   const loadData = useCallback(async () => {
     const currentReqId = ++requestIdRef.current;
-    fetchOverallFinancialSummaryAction()
-      .then((summary) => {
-        if (currentReqId === requestIdRef.current) setOverallSummary(summary);
-      })
-      .catch(() => {});
-    fetchClientsAction()
-      .then((clientsList) => {
-        if (currentReqId !== requestIdRef.current) return;
-        const active = (clientsList || []).filter((c: any) => c.clientStatus !== "Archived");
-        setClientTotals({
-          contractValue: active.reduce((acc: number, c: any) => acc + (c.contractValue || 0), 0),
-          collected: active.reduce((acc: number, c: any) => acc + (c.paymentsReceived || 0), 0),
-          outstanding: active.reduce((acc: number, c: any) => acc + (c.balanceReceivable || 0), 0),
-        });
-      })
-      .catch(() => {});
     setIsPaymentsLoading(true);
     setIsInstallmentsLoading(true);
     setErrorMessage(null);
 
-    // Fetch payments and installments with separate error boundaries
-    fetchPaymentsAction()
-      .then((data) => {
-        if (currentReqId === requestIdRef.current) {
-          setPayments(data || []);
-        }
-      })
-      .catch((err) => {
-        if (currentReqId === requestIdRef.current) {
-          console.error("Error loading payments:", err);
-          setErrorMessage(err?.message || "Failed to load payment transactions.");
-        }
-      })
-      .finally(() => {
-        if (currentReqId === requestIdRef.current) {
-          setIsPaymentsLoading(false);
-        }
-      });
+    try {
+      const bundle = await fetchPaymentsBundleAction();
+      if (currentReqId !== requestIdRef.current) return;
 
-    fetchAllInstallmentsAction()
-      .then((data) => {
-        if (currentReqId === requestIdRef.current) {
-          setInstallments(data || []);
-        }
-      })
-      .catch((err) => {
-        if (currentReqId === requestIdRef.current) {
-          console.error("Error loading installments:", err);
-        }
-      })
-      .finally(() => {
-        if (currentReqId === requestIdRef.current) {
-          setIsInstallmentsLoading(false);
-        }
+      if (bundle.overallSummary) setOverallSummary(bundle.overallSummary);
+      const active = (bundle.clientsList || []).filter((c: any) => c.clientStatus !== "Archived");
+      setClientTotals({
+        contractValue: active.reduce((acc: number, c: any) => acc + (c.contractValue || 0), 0),
+        collected: active.reduce((acc: number, c: any) => acc + (c.paymentsReceived || 0), 0),
+        outstanding: active.reduce((acc: number, c: any) => acc + (c.balanceReceivable || 0), 0),
       });
+      setPayments(bundle.payments || []);
+      setInstallments(bundle.installments || []);
+    } catch (err: any) {
+      if (currentReqId === requestIdRef.current) {
+        console.error("Error loading payments bundle:", err);
+        setErrorMessage(err?.message || "Failed to load payment transactions.");
+      }
+    } finally {
+      if (currentReqId === requestIdRef.current) {
+        setIsPaymentsLoading(false);
+        setIsInstallmentsLoading(false);
+      }
+    }
   }, []);
 
+  const layoutProfile = useUserProfile();
   useEffect(() => {
     loadData();
-    getCurrentUserProfileAction().then((p) => {
-      if (p?.role === "admin") {
-        setIsAdmin(true);
-      }
-    });
   }, [loadData]);
+  useEffect(() => {
+    if (layoutProfile?.role === "admin") {
+      setIsAdmin(true);
+    }
+  }, [layoutProfile]);
 
   // Financial Metrics
   const verifiedPayments = payments.filter((p) => p.status === "Verified");
@@ -512,6 +492,11 @@ export default function PaymentsPage() {
             onEditPayment={(p) => setEditingPayment(p)}
             onReversePayment={(p) => setReversingPayment(p)}
             onViewReceipt={(p) => setViewingReceiptPayment(p)}
+            onVerifyPayment={(p) => {
+              setVerifyingPayment(p);
+              setVerifyMode("verify");
+              setRejectionReason("");
+            }}
             isAdmin={isAdmin}
           />
 
@@ -724,6 +709,146 @@ export default function PaymentsPage() {
         invoiceId={previewInvoiceId || undefined}
         onClose={() => setPreviewInvoiceId(null)}
       />
+      {verifyingPayment && (
+        <div
+          className="fixed inset-0 z-[9999] bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4"
+          onClick={() => !isVerifying && setVerifyingPayment(null)}
+        >
+          <div
+            className="bg-white rounded-2xl shadow-2xl border border-slate-200 max-w-md w-full overflow-hidden"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="px-5 py-4 border-b border-slate-100 flex items-center justify-between bg-slate-50/70">
+              <div className="flex items-center gap-2">
+                <ShieldCheck size={16} className="text-[#0481A2]" />
+                <h3 className="text-sm font-bold text-slate-900">Verify Payment</h3>
+              </div>
+              <button
+                type="button"
+                disabled={isVerifying}
+                onClick={() => setVerifyingPayment(null)}
+                className="text-slate-400 hover:text-slate-600 p-1 rounded-lg cursor-pointer"
+              >
+                <X size={16} />
+              </button>
+            </div>
+            <div className="p-5 space-y-4 text-xs">
+              <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200 space-y-1.5">
+                <div className="flex justify-between">
+                  <span className="text-slate-500">Client:</span>
+                  <span className="font-semibold text-slate-900">
+                    {verifyingPayment.client?.company_name || "—"}
+                  </span>
+                </div>
+                <div className="flex justify-between">
+                  <span className="text-slate-500">Amount:</span>
+                  <span className="font-bold text-slate-900">
+                    ₹{Number(verifyingPayment.amount || 0).toLocaleString("en-IN")}
+                  </span>
+                </div>
+                <div className="flex justify-between">
+                  <span className="text-slate-500">Date:</span>
+                  <span className="font-medium text-slate-700">
+                    {verifyingPayment.payment_date || "—"}
+                  </span>
+                </div>
+                <div className="flex justify-between">
+                  <span className="text-slate-500">Method / Ref:</span>
+                  <span className="font-medium text-slate-700">
+                    {verifyingPayment.payment_method || "—"}
+                    {verifyingPayment.reference_number ? ` (${verifyingPayment.reference_number})` : ""}
+                  </span>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-2 p-1 rounded-lg bg-slate-100">
+                <button
+                  type="button"
+                  onClick={() => setVerifyMode("verify")}
+                  className={`py-1.5 rounded-md font-semibold cursor-pointer ${
+                    verifyMode === "verify"
+                      ? "bg-white text-emerald-700 shadow-2xs"
+                      : "text-slate-600"
+                  }`}
+                >
+                  Verify Payment
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setVerifyMode("reject")}
+                  className={`py-1.5 rounded-md font-semibold cursor-pointer ${
+                    verifyMode === "reject"
+                      ? "bg-white text-rose-700 shadow-2xs"
+                      : "text-slate-600"
+                  }`}
+                >
+                  Reject Payment
+                </button>
+              </div>
+
+              {verifyMode === "reject" && (
+                <div>
+                  <label className="block font-semibold text-slate-700 mb-1">
+                    Rejection Reason <span className="text-rose-500">*</span>
+                  </label>
+                  <textarea
+                    rows={2}
+                    value={rejectionReason}
+                    onChange={(e) => setRejectionReason(e.target.value)}
+                    placeholder="Enter reason for rejecting this payment..."
+                    className="w-full rounded-lg border border-slate-200 p-2.5 text-xs focus:outline-none focus:border-[#0481A2]"
+                  />
+                </div>
+              )}
+
+              <div className="flex justify-end gap-2 pt-2 border-t border-slate-100">
+                <button
+                  type="button"
+                  disabled={isVerifying}
+                  onClick={() => setVerifyingPayment(null)}
+                  className="px-4 py-2 rounded-lg border border-slate-200 text-slate-700 font-semibold hover:bg-slate-50 cursor-pointer"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  disabled={isVerifying || (verifyMode === "reject" && !rejectionReason.trim())}
+                  onClick={async () => {
+                    if (isVerifying) return;
+                    setIsVerifying(true);
+                    try {
+                      const res = await verifyPaymentAction({
+                        paymentId: verifyingPayment.id,
+                        decision: verifyMode === "verify" ? "Verified" : "Rejected",
+                        rejectionReason: verifyMode === "reject" ? rejectionReason : undefined,
+                      });
+                      if (res.error) {
+                        setErrorMessage(res.error);
+                        return;
+                      }
+                      setVerifyingPayment(null);
+                      await loadData();
+                    } finally {
+                      setIsVerifying(false);
+                    }
+                  }}
+                  className={`px-4 py-2 rounded-lg text-white font-semibold disabled:opacity-50 cursor-pointer ${
+                    verifyMode === "verify"
+                      ? "bg-emerald-600 hover:bg-emerald-700"
+                      : "bg-rose-600 hover:bg-rose-700"
+                  }`}
+                >
+                  {isVerifying
+                    ? "Saving..."
+                    : verifyMode === "verify"
+                      ? "Confirm Verify"
+                      : "Confirm Reject"}
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
