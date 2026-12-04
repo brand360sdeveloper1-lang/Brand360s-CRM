@@ -34,6 +34,9 @@ import {
   Edit,
   Loader2,
   RefreshCw,
+  MessageSquare,
+  Check,
+  Pencil,
 } from "lucide-react";
 import { formatINR, cn } from "@/lib/utils";
 import { DetailedServiceData } from "@/app/actions/client-detailed-services";
@@ -54,6 +57,9 @@ import { PortalDropdown } from "@/components/common/PortalDropdown";
 import { ServiceFinancialHistoryModal } from "@/components/services/ServiceFinancialHistoryModal";
 import { ServiceActivityHistoryModal } from "@/components/services/ServiceActivityHistoryModal";
 import { deleteClientDocumentAction } from "@/app/actions/documents";
+import { deleteFollowupAction } from "@/app/actions/followups";
+import { CreateFollowupModal } from "@/components/followups/CreateFollowupModal";
+import { CompleteFollowupModal } from "@/components/followups/CompleteFollowupModal";
 import { useToast } from "@/components/common/ToastProvider";
 
 interface ClientDetailedServiceCardProps {
@@ -77,6 +83,11 @@ interface ClientDetailedServiceCardProps {
   onRefresh?: () => void;
   serviceRenewals?: RenewalItem[];
   onGenerateRenewalInvoice?: (renewalId: string) => void;
+  serviceFollowups?: any[];
+  onFollowupUpdated?: () => void;
+  clientContactPerson?: string;
+  clientPhone?: string;
+  clientAssignedSalespersonId?: string | null;
 }
 
 export function ClientDetailedServiceCard({
@@ -100,6 +111,11 @@ export function ClientDetailedServiceCard({
   onRefresh,
   serviceRenewals = [],
   onGenerateRenewalInvoice,
+  serviceFollowups = [],
+  onFollowupUpdated,
+  clientContactPerson,
+  clientPhone,
+  clientAssignedSalespersonId,
 }: ClientDetailedServiceCardProps) {
   const [isExpanded, setIsExpanded] = useState(defaultExpanded);
   const [isMenuOpen, setIsMenuOpen] = useState(false);
@@ -274,7 +290,23 @@ export function ClientDetailedServiceCard({
     };
   }, [service.id]);
   const [deletingDocId, setDeletingDocId] = useState<string | null>(null);
+  const [isFollowupModalOpen, setIsFollowupModalOpen] = useState(false);
+  const [editingFollowup, setEditingFollowup] = useState<any | null>(null);
+  const [completingFollowup, setCompletingFollowup] = useState<any | null>(null);
+  const [deletingFollowupId, setDeletingFollowupId] = useState<string | null>(null);
   const { success, error: toastError } = useToast();
+
+  const handleDeleteFollowup = async (id: string) => {
+    setDeletingFollowupId(id);
+    const res = await deleteFollowupAction(id);
+    setDeletingFollowupId(null);
+    if (res?.error) {
+      toastError("Delete Failed", res.error);
+    } else {
+      success("Follow-up Deleted", "The follow-up has been removed.");
+      onFollowupUpdated?.();
+    }
+  };
 
   const handleDownloadDocument = async (url: string, fileName: string) => {
     try {
@@ -1761,6 +1793,44 @@ export function ClientDetailedServiceCard({
           serviceName={service.serviceName}
           clientName={clientName || ""}
           activities={service.activities}
+        />
+      )}
+
+      {/* Service Follow-up Create/Edit Modal */}
+      {isFollowupModalOpen && (
+        <CreateFollowupModal
+          isOpen={isFollowupModalOpen}
+          onClose={() => {
+            setIsFollowupModalOpen(false);
+            setEditingFollowup(null);
+          }}
+          onSuccess={() => {
+            setIsFollowupModalOpen(false);
+            setEditingFollowup(null);
+            onFollowupUpdated?.();
+          }}
+          mode={editingFollowup ? "edit" : "create"}
+          initialData={editingFollowup}
+          defaultClientId={service.clientId}
+          defaultClientName={clientName}
+          defaultContactPerson={clientContactPerson}
+          defaultPhone={clientPhone}
+          defaultAssignedTo={clientAssignedSalespersonId || undefined}
+          defaultTitle={`${service.serviceName}: `}
+          isAdmin={isAdmin}
+        />
+      )}
+
+      {/* Service Follow-up Complete Modal */}
+      {completingFollowup && (
+        <CompleteFollowupModal
+          isOpen={!!completingFollowup}
+          onClose={() => setCompletingFollowup(null)}
+          onSuccess={() => {
+            setCompletingFollowup(null);
+            onFollowupUpdated?.();
+          }}
+          followup={completingFollowup}
         />
       )}
     </div>

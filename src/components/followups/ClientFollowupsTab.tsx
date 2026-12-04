@@ -33,6 +33,7 @@ interface ClientFollowupsTabProps {
   clientPhone?: string;
   clientAssignedSalespersonId?: string | null;
   isAdmin?: boolean;
+  serviceNames?: string[];
 }
 
 export function ClientFollowupsTab({
@@ -42,6 +43,7 @@ export function ClientFollowupsTab({
   clientPhone,
   clientAssignedSalespersonId,
   isAdmin = false,
+  serviceNames = [],
 }: ClientFollowupsTabProps) {
   const [followups, setFollowups] = useState<any[]>([]);
   const [isLoading, setIsLoading] = useState(true);
@@ -50,6 +52,7 @@ export function ClientFollowupsTab({
   const [editingFollowup, setEditingFollowup] = useState<any | null>(null);
   const [completingFollowup, setCompletingFollowup] = useState<any | null>(null);
   const [statusFilter, setStatusFilter] = useState<"all" | "pending" | "completed" | "overdue">("all");
+  const [serviceFilter, setServiceFilter] = useState<string>("all");
 
   const { success, error: toastError } = useToast();
   const requestIdRef = useRef(0);
@@ -133,12 +136,20 @@ export function ClientFollowupsTab({
   // Filtered list
   const filteredFollowups = useMemo(() => {
     return followups.filter((f) => {
+      if (serviceFilter !== "all") {
+        const svc = serviceFilter.toLowerCase();
+        const matchesService =
+          f.title?.toLowerCase().includes(svc) ||
+          f.notes?.toLowerCase().includes(svc) ||
+          f.description?.toLowerCase().includes(svc);
+        if (!matchesService) return false;
+      }
       if (statusFilter === "pending") return f.status === "Pending" || f.status === "In Progress";
       if (statusFilter === "completed") return f.status === "Completed";
       if (statusFilter === "overdue") return f.isOverdue;
       return true;
     });
-  }, [followups, statusFilter]);
+  }, [followups, statusFilter, serviceFilter]);
 
   const getTypeIcon = (type?: string) => {
     const t = (type || "").toLowerCase();
@@ -263,7 +274,8 @@ export function ClientFollowupsTab({
       </div>
 
       {/* Filter Tabs */}
-      <div className="flex items-center gap-1.5 border-b border-slate-200/80 pb-1 text-xs font-semibold">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200/80 pb-2 text-xs font-semibold">
+        <div className="flex items-center gap-1.5 flex-wrap">
         <button
           onClick={() => setStatusFilter("all")}
           className={`px-3 py-1.5 rounded-lg transition-colors cursor-pointer ${
@@ -304,6 +316,23 @@ export function ClientFollowupsTab({
         >
           Completed History ({completedCount})
         </button>
+        </div>
+
+        {serviceNames.length > 0 && (
+          <select
+            value={serviceFilter}
+            onChange={(e) => setServiceFilter(e.target.value)}
+            aria-label="Filter follow-ups by service"
+            className="px-3 py-1.5 rounded-lg border border-slate-200 bg-white text-slate-700 text-xs font-medium focus:outline-none focus:ring-2 focus:ring-[#0481A2]/20 focus:border-[#0481A2] cursor-pointer"
+          >
+            <option value="all">All Services</option>
+            {Array.from(new Set(serviceNames)).map((name) => (
+              <option key={name} value={name}>
+                {name}
+              </option>
+            ))}
+          </select>
+        )}
       </div>
 
       {/* Error Message */}

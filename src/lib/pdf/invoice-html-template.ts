@@ -430,20 +430,52 @@ export function buildInvoicePdfDocumentHtml(invoice: any, settings?: any): strin
     </div>
 
     <!-- Client Info -->
-    <div class="client-box avoid-break">
-      <div>
-        <div class="section-label">Billed To</div>
-        <div style="font-size: 13px; font-weight: 800; color: #0f172a;">${escapeHtml(clientName)}</div>
-        <div style="color: #334155; margin-top: 2px;">Attn: ${escapeHtml(contactPerson)}</div>
-        <div style="color: #475569; margin-top: 2px;">${escapeHtml(clientAddress)}</div>
-        ${clientContactLine ? `<div style="color: #64748b; font-size: 10px; margin-top: 2px;">${clientContactLine}</div>` : ""}
+    <div class="client-box avoid-break" style="gap: 24px;">
+      <div style="color: #334155;">
+        <div class="section-label" style="margin-bottom: 6px;">Billed To</div>
+        <div style="display: flex; flex-direction: column; gap: 4px;">
+          <div style="display: flex; justify-content: space-between; align-items: baseline; gap: 12px;">
+            <span style="font-weight: 600; color: #475569;">Company</span>
+            <span style="font-weight: 700; color: #0f172a; text-align: right;">${escapeHtml(clientName)}</span>
+          </div>
+          <div style="display: flex; justify-content: space-between; align-items: baseline; gap: 12px;">
+            <span style="font-weight: 600; color: #475569;">Contact Person</span>
+            <span style="color: #0f172a; text-align: right;">${escapeHtml(contactPerson)}</span>
+          </div>
+          <div style="display: flex; justify-content: space-between; align-items: baseline; gap: 12px;">
+            <span style="font-weight: 600; color: #475569;">Address</span>
+            <span style="color: #334155; text-align: right;">${escapeHtml(clientAddress)}</span>
+          </div>
+          ${
+            clientContactLine
+              ? `<div style="display: flex; justify-content: space-between; align-items: baseline; gap: 12px;">
+            <span style="font-weight: 600; color: #475569;">Contact</span>
+            <span style="color: #475569; text-align: right; word-break: break-all;">${clientContactLine}</span>
+          </div>`
+              : ""
+          }
+        </div>
       </div>
-      <div style="line-height: 1.6; color: #334155;">
-        <div class="section-label">Client Tax Identification</div>
-        <div><strong style="color: #1e293b;">GSTIN:</strong> <span class="mono">${escapeHtml(client?.gstNumber || client?.gst_number || "Unregistered")}</span></div>
-        <div><strong style="color: #1e293b;">PAN:</strong> <span class="mono">${escapeHtml(client?.panNumber || client?.pan_number || "Not Provided")}</span></div>
-        <div><strong style="color: #1e293b;">Place of Supply:</strong> ${escapeHtml(client?.state || "Tamil Nadu")} (33)</div>
-        <div><strong style="color: #1e293b;">Billing Category:</strong> ${escapeHtml(billingType)}</div>
+      <div style="border-left: 1px solid #e2e8f0; padding-left: 24px; color: #334155;">
+        <div class="section-label" style="margin-bottom: 6px;">Client Tax Identification</div>
+        <div style="display: flex; flex-direction: column; gap: 4px;">
+          <div style="display: flex; justify-content: space-between; align-items: baseline; gap: 12px;">
+            <span style="font-weight: 600; color: #475569;">GSTIN</span>
+            <span class="mono" style="color: #0f172a; text-align: right;">${escapeHtml(client?.gstNumber || client?.gst_number || "Unregistered")}</span>
+          </div>
+          <div style="display: flex; justify-content: space-between; align-items: baseline; gap: 12px;">
+            <span style="font-weight: 600; color: #475569;">PAN</span>
+            <span class="mono" style="color: #0f172a; text-align: right;">${escapeHtml(client?.panNumber || client?.pan_number || "Not Provided")}</span>
+          </div>
+          <div style="display: flex; justify-content: space-between; align-items: baseline; gap: 12px;">
+            <span style="font-weight: 600; color: #475569;">Place of Supply</span>
+            <span style="color: #0f172a; text-align: right;">${escapeHtml(client?.state || "Tamil Nadu")} (33)</span>
+          </div>
+          <div style="display: flex; justify-content: space-between; align-items: baseline; gap: 12px;">
+            <span style="font-weight: 600; color: #475569;">Billing Category</span>
+            <span style="color: #0f172a; font-weight: 500; text-align: right;">${escapeHtml(billingType)}</span>
+          </div>
+        </div>
       </div>
     </div>
 
@@ -492,7 +524,7 @@ export function buildInvoicePdfDocumentHtml(invoice: any, settings?: any): strin
         ` : ""}
         ${discountAmount > 0 ? `
         <div class="calc-row" style="color: #047857;">
-          <span>Discount (${discountPct}%):</span>
+          <span>Discount:</span>
           <span style="font-weight: 600;">-${escapeHtml(formatINR(discountAmount))}</span>
         </div>
         ` : ""}
@@ -541,12 +573,24 @@ export function buildInvoicePdfDocumentHtml(invoice: any, settings?: any): strin
     </div>
 
     <!-- Terms & Signature -->
-    <div class="footer-grid avoid-break">
+    <div class="avoid-break" style="border-top: 1px solid #e2e8f0; padding-top: 12px; font-size: 9.5px; color: #475569;">
       <div>
-        <strong style="display: block; color: #334155; text-transform: uppercase; letter-spacing: 0.4px; margin-bottom: 3px;">Terms &amp; Conditions</strong>
-        <p style="margin: 0; line-height: 1.5;">${escapeHtml(invoice?.terms || settingsData.terms_conditions)}</p>
+        <strong style="display: block; color: #1e293b; text-transform: uppercase; letter-spacing: 0.4px; font-size: 10px; margin-bottom: 6px;">Terms &amp; Conditions</strong>
+        <ol style="margin: 0; padding-left: 14px; display: grid; grid-template-columns: 1fr 1fr; gap: 4px 20px; line-height: 1.4;">
+          <li><strong style="color: #334155;">Payment Terms:</strong> Payment is due within 15/30 days of the invoice date via bank transfer, NEFT, RTGS, or UPI.</li>
+          <li><strong style="color: #334155;">Government Fees:</strong> Filing, registration, domain, and hosting fees must be paid 100% in advance.</li>
+          <li><strong style="color: #334155;">Third-Party Costs:</strong> Ad budgets, stock media, plugins, and software subscriptions are billed separately or funded in advance.</li>
+          <li><strong style="color: #334155;">Late Payments:</strong> Overdue amounts attract 1.5% monthly interest. Services may be paused until payment is cleared.</li>
+          <li><strong style="color: #334155;">Client Delays:</strong> We are not responsible for penalties or missed deadlines caused by delayed approvals, documents, or payments.</li>
+          <li><strong style="color: #334155;">No Guarantees:</strong> Government approvals, registrations, search rankings, and campaign results are not guaranteed.</li>
+          <li><strong style="color: #334155;">Ownership:</strong> Website code, designs, assets, and credentials are transferred only after full payment.</li>
+          <li><strong style="color: #334155;">Scope &amp; Revisions:</strong> Additional revisions, filings, or services beyond the agreed scope are charged separately.</li>
+          <li><strong style="color: #334155;">Taxes &amp; TDS:</strong> GST applies as specified. Applicable TDS must be deposited on time, with the certificate shared promptly.</li>
+          <li><strong style="color: #334155;">Invoice Disputes:</strong> Discrepancies must be reported in writing within 7 days. E&amp;OE applies.</li>
+          <li><strong style="color: #334155;">Jurisdiction:</strong> All disputes are subject to Chennai, Tamil Nadu jurisdiction.</li>
+        </ol>
       </div>
-      <div style="text-align: right; display: flex; flex-direction: column; justify-content: flex-end; align-items: flex-end;">
+      <div style="text-align: right; display: flex; flex-direction: column; justify-content: flex-end; align-items: flex-end; margin-top: 14px;">
         <div style="width: 160px; border-bottom: 1px solid #94a3b8; padding-bottom: 4px; margin-bottom: 4px; font-weight: 700; color: #1e293b; font-size: 11px;">
           ${escapeHtml(settingsData.company_name)}
         </div>
