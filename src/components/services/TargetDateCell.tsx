@@ -211,7 +211,7 @@ export function TargetDateCell({
       <div
         title={meta.title}
         className={cn(
-          "inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-semibold font-sans font-number shadow-2xs select-none",
+          "inline-flex items-center justify-center w-[132px] gap-1.5 px-2.5 py-1 rounded-md text-xs font-semibold font-sans font-number shadow-2xs select-none",
           meta.badgeClass,
           className
         )}
@@ -329,7 +329,7 @@ export function TargetDateCell({
         disabled={isCompleted}
         title={isCompleted ? "Service is completed" : `${meta.title} — Click to update target date`}
         className={cn(
-          "group inline-flex flex-col items-center justify-center py-1 px-2.5 rounded-md text-xs font-semibold font-sans font-number transition-all duration-150 shadow-2xs select-none leading-tight",
+          "group inline-flex flex-col items-center justify-center w-[132px] py-1 px-2.5 rounded-md text-xs font-semibold font-sans font-number transition-all duration-150 shadow-2xs select-none leading-tight",
           isCompleted ? "cursor-default" : "cursor-pointer hover:shadow-xs",
           meta.badgeClass
         )}

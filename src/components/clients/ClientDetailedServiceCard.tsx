@@ -128,19 +128,23 @@ export function ClientDetailedServiceCard({
   const [assignVendorError, setAssignVendorError] = useState<string | null>(null);
 
   const openAssignVendorModal = async (existingAssignment?: any) => {
+    const validExisting =
+      existingAssignment && typeof existingAssignment.id === "string"
+        ? existingAssignment
+        : null;
     setAssignVendorError(null);
-    setEditingAssignment(existingAssignment || null);
-    setAssignVendorId(existingAssignment?.vendor?.id || existingAssignment?.vendor_id || "");
+    setEditingAssignment(validExisting);
+    setAssignVendorId(validExisting?.vendor?.id || validExisting?.vendor_id || "");
     setAssignAgreedCost(
-      existingAssignment ? String(existingAssignment.agreed_cost ?? existingAssignment.vendor_cost ?? 0) : ""
+      validExisting ? String(validExisting.agreed_cost ?? validExisting.vendor_cost ?? 0) : ""
     );
     setAssignDate(
-      existingAssignment?.created_at
-        ? new Date(existingAssignment.created_at).toISOString().split("T")[0]
+      validExisting?.created_at
+        ? new Date(validExisting.created_at).toISOString().split("T")[0]
         : new Date().toISOString().split("T")[0]
     );
     setAssignExpectedDate("");
-    setAssignNotes(existingAssignment?.notes || "");
+    setAssignNotes(validExisting?.notes || "");
     setAssignInitPayAmt("");
     setAssignInitPayDate(new Date().toISOString().split("T")[0]);
     setAssignInitPayMethod("Bank Transfer");
@@ -986,7 +990,7 @@ export function ClientDetailedServiceCard({
                     <span className="text-slate-500">No vendor assigned to this service yet.</span>
                     <button
                       type="button"
-                      onClick={openAssignVendorModal}
+                      onClick={() => openAssignVendorModal()}
                       className="px-2.5 py-1 rounded-lg bg-[#0481A2] hover:bg-[#036c88] text-white text-[11px] font-semibold shrink-0 cursor-pointer"
                     >
                       Assign Vendor

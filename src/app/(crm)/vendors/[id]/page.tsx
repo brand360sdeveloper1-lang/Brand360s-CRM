@@ -57,6 +57,7 @@ interface VendorAssignmentRow {
   client_services?: {
     id: string;
     service_name: string | null;
+    service_status?: string | null;
     client_id: string;
     clients?: {
       id: string;
@@ -128,7 +129,7 @@ export default function VendorDetailPage() {
         supabase
           .from("service_vendors")
           .select(
-            "*, client_services(id, service_name, client_id, clients(id, company_name))"
+            "*, client_services(id, service_name, service_status, client_id, clients(id, company_name))"
           )
           .eq("vendor_id", vendorId)
           .order("created_at", { ascending: false }),
@@ -194,11 +195,15 @@ export default function VendorDetailPage() {
       0
     );
     const outstanding = Math.max(0, totalAgreed - totalPaid);
+    const activeCount = assignments.filter((a) => {
+      const sStatus = a.client_services?.service_status;
+      return sStatus && sStatus !== "Completed" && sStatus !== "Cancelled";
+    }).length;
     return {
       totalAgreed,
       totalPaid,
       outstanding,
-      activeCount: assignments.length,
+      activeCount,
     };
   }, [assignments, paidByAssignment]);
 
@@ -426,7 +431,7 @@ export default function VendorDetailPage() {
           </div>
           <div>
             <p className="text-xs font-medium text-slate-500">
-              Active Services
+              Active Jobs
             </p>
             <p className="text-xl font-bold text-slate-900">
               {totals.activeCount}
