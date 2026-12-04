@@ -166,8 +166,6 @@ export async function createFollowupAction(
       .from("client_follow_ups")
       .insert({
         client_id: clientId,
-        converted_client_id: clientId,
-        company_name: clientData?.company_name || null,
         assigned_to: assignedTo,
         title,
         follow_up_type: followUpType,
@@ -177,7 +175,6 @@ export async function createFollowupAction(
         status,
         notes,
         contact_person: contactPerson,
-        last_follow_up: "Created",
         created_by: user.id,
       })
       .select("id")

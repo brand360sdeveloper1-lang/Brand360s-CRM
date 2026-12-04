@@ -51,6 +51,7 @@ import { ClientActivityTab } from "@/components/clients/ClientActivityTab";
 import { ReassignClientModal } from "@/components/clients/ReassignClientModal";
 import { ClientDetailedServiceCard } from "@/components/clients/ClientDetailedServiceCard";
 import { fetchRenewalsAction, generateRenewalInvoiceAction, RenewalItem } from "@/app/actions/renewals";
+import { fetchClientFollowupsAction } from "@/app/actions/followups";
 import {
   fetchClientDetailedServicesAction,
   DetailedServiceData,
@@ -108,6 +109,14 @@ export function ClientDetailView({
   const [selectedServiceId, setSelectedServiceId] = useState<string | null>(initialServiceId);
   const [highlightedServiceId, setHighlightedServiceId] = useState<string | null>(initialServiceId);
   const [clientRenewals, setClientRenewals] = useState<RenewalItem[]>([]);
+  const [clientFollowups, setClientFollowups] = useState<any[]>([]);
+
+  const loadClientFollowups = useCallback(async () => {
+    const res = await fetchClientFollowupsAction(client.id);
+    if (Array.isArray(res)) {
+      setClientFollowups(res);
+    }
+  }, [client.id]);
 
   useEffect(() => {
     let active = true;
@@ -115,10 +124,11 @@ export function ClientDetailView({
       if (!active) return;
       setClientRenewals((all || []).filter((r) => r.clientId === client.id));
     });
+    loadClientFollowups();
     return () => {
       active = false;
     };
-  }, [client.id]);
+  }, [client.id, loadClientFollowups]);
   const hasScrolledToServiceRef = useRef<string | null>(null);
   const [viewMode, setViewMode] = useState<"cards" | "table">("cards");
   const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false);
@@ -734,6 +744,19 @@ export function ClientDetailView({
                         onRefresh={() => loadDetailedServices(true)}
                         onPreviewInvoice={(invId) => setPreviewInvoiceId(invId)}
                         serviceRenewals={clientRenewals.filter((r) => r.clientServiceId === service.id)}
+                        serviceFollowups={clientFollowups.filter((f) => {
+                          const svcName = service.serviceName?.toLowerCase() || "";
+                          if (!svcName) return false;
+                          return (
+                            f.title?.toLowerCase().includes(svcName) ||
+                            f.notes?.toLowerCase().includes(svcName)
+                          );
+                        })}
+                        onFollowupUpdated={loadClientFollowups}
+                        clientName={client.companyName}
+                        clientContactPerson={client.contactPerson}
+                        clientPhone={client.phone}
+                        clientAssignedSalespersonId={client.assignedSalespersonId}
                         onGenerateRenewalInvoice={async (renewalId) => {
                           const res = await generateRenewalInvoiceAction(renewalId);
                           if (res.error) {
@@ -1114,6 +1137,7 @@ export function ClientDetailView({
                 clientPhone={client.phone}
                 clientAssignedSalespersonId={client.assignedSalespersonId}
                 isAdmin={isAdmin}
+                serviceNames={detailedServices.map((s) => s.serviceName).filter(Boolean)}
               />
             </div>
           </div>
@@ -1139,6 +1163,7 @@ export function ClientDetailView({
               clientContactPerson={client.contactPerson}
               clientPhone={client.phone}
               clientAssignedSalespersonId={client.assignedSalespersonId}
+              serviceNames={detailedServices.map((s) => s.serviceName).filter(Boolean)}
             />
           </div>
         )}
