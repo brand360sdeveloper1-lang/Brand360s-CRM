@@ -9,6 +9,7 @@ import {
 import { ReportsHeader } from "@/components/reports/ReportsHeader";
 import { ReportsAnalyticsOverview } from "@/components/reports/ReportsAnalyticsOverview";
 import { ReportsContentTabs } from "@/components/reports/ReportsContentTabs";
+import { ReportsInsightsSections } from "@/components/reports/ReportsInsightsSections";
 import { ReportsBottomSections } from "@/components/reports/ReportsBottomSections";
 import { ShieldAlert, Loader2 } from "lucide-react";
 import { useToast } from "@/components/common/ToastProvider";
@@ -253,28 +254,33 @@ export default function ReportsPage() {
         userRole="Administrator"
       />
 
-      {/* 2. Top Financial KPI Cards & Charts */}
+      {/* 2. Top Financial KPI Cards */}
       {reportData && (
-        <ReportsAnalyticsOverview
-          overviewKpis={reportData.overviewKpis}
-          revenuePoints={reportData.revenueOverviewPoints}
-          invoiceStatus={reportData.invoiceStatus}
-        />
+        <ReportsAnalyticsOverview overviewKpis={reportData.overviewKpis} />
       )}
 
-      {/* 3. Unified Financial, Client, Sales Team & Client Follow-ups Tables */}
+      {/* 3. Tabbed Financial, Profitability, Client, Sales Team & Client Follow-ups Tables */}
       {reportData && (
         <ReportsContentTabs
           monthlyRevenue={reportData.monthlyRevenue}
           salespersonPerformance={reportData.salespersonPerformance}
           clientList={reportData.clientList}
-          paymentList={reportData.paymentList}
           clientFollowupsList={reportData.clientFollowupsList}
+          serviceProfitability={reportData.serviceProfitability}
           dateRange={dateRange}
         />
       )}
 
-      {/* 4. Records / Download Monthly Reports Section */}
+      {/* 4. Key Problem Areas, Monthly Benefit Trend, Profit Breakdown & Top 10 Services */}
+      {reportData && (
+        <ReportsInsightsSections
+          insightsSummary={reportData.insightsSummary}
+          serviceProfitability={reportData.serviceProfitability}
+          dateRange={dateRange}
+        />
+      )}
+
+      {/* 5. Records / Download Monthly Reports Section */}
       {reportData && (
         <ReportsBottomSections
           clientList={reportData.clientList}
