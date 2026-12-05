@@ -122,31 +122,43 @@ export default function ClientsPage() {
   // KPI stats are now loaded together inside fetchClientsBundleAction()
   const loadKpiStats = useCallback(async () => {}, []);
 
+  // Load secondary KPIs & salespeople once on mount (not on every search/filter/page change)
+  useEffect(() => {
+    let active = true;
+    fetchClientsSecondaryBundleAction()
+      .then((sec) => {
+        if (!active) return;
+        if (sec.salespeople && Array.isArray(sec.salespeople)) {
+          setSalespeopleList(sec.salespeople.map((s: any) => ({ id: s.id, full_name: s.full_name })));
+        }
+        if (sec.kpis) setKpiStats(sec.kpis);
+        if (typeof sec.pendingFollowupsCount === "number") setPendingFollowupsCount(sec.pendingFollowupsCount);
+        if (typeof sec.activeServicesCount === "number") setActiveServicesCount(sec.activeServicesCount);
+        setIsStatsLoading(false);
+      })
+      .catch(() => {
+        if (active) setIsStatsLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+
   const loadData = useCallback(async () => {
     const currentReqId = ++requestIdRef.current;
     setIsLoading(true);
     setErrorMessage(null);
 
     try {
-      // Stage 2: Fire secondary/KPI bundle in parallel without blocking client table rows
-      Promise.all([
-        fetchClientsSecondaryBundleAction(),
-        clientTab === "assigned_services" ? fetchAssignedServicesAction() : Promise.resolve(null),
-      ])
-        .then(([sec, svcAssigned]) => {
-          if (currentReqId !== requestIdRef.current) return;
-          if (sec.salespeople && Array.isArray(sec.salespeople)) {
-            setSalespeopleList(sec.salespeople.map((s: any) => ({ id: s.id, full_name: s.full_name })));
-          }
-          if (sec.kpis) setKpiStats(sec.kpis);
-          if (typeof sec.pendingFollowupsCount === "number") setPendingFollowupsCount(sec.pendingFollowupsCount);
-          if (typeof sec.activeServicesCount === "number") setActiveServicesCount(sec.activeServicesCount);
-          if (svcAssigned) setAssignedServices(svcAssigned);
-          setIsStatsLoading(false);
-        })
-        .catch(() => {
-          if (currentReqId === requestIdRef.current) setIsStatsLoading(false);
-        });
+      if (clientTab === "assigned_services") {
+        fetchAssignedServicesAction()
+          .then((svcAssigned) => {
+            if (currentReqId === requestIdRef.current && svcAssigned) {
+              setAssignedServices(svcAssigned);
+            }
+          })
+          .catch(() => {});
+      }
 
       // Stage 1: Fetch paginated client records from server
       const paginatedRes = await fetchClientsPaginatedAction({

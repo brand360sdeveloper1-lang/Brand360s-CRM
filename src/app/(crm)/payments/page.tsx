@@ -116,12 +116,13 @@ export default function PaymentsPage() {
       if (currentReqId !== requestIdRef.current) return;
 
       if (bundle.overallSummary) setOverallSummary(bundle.overallSummary);
-      const active = (bundle.clientsList || []).filter((c: any) => c.clientStatus !== "Archived");
-      setClientTotals({
-        contractValue: active.reduce((acc: number, c: any) => acc + (c.contractValue || 0), 0),
-        collected: active.reduce((acc: number, c: any) => acc + (c.paymentsReceived || 0), 0),
-        outstanding: active.reduce((acc: number, c: any) => acc + (c.balanceReceivable || 0), 0),
-      });
+      if (bundle.clientKpis) {
+        setClientTotals({
+          contractValue: bundle.clientKpis.totalContractValue || 0,
+          collected: bundle.clientKpis.amountCollected || 0,
+          outstanding: bundle.clientKpis.totalOutstanding || 0,
+        });
+      }
       setPayments(bundle.payments || []);
       setInstallments(bundle.installments || []);
     } catch (err: any) {

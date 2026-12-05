@@ -32,8 +32,8 @@ import {
   cancelFollowupAction,
   FollowupItem,
 } from "@/app/actions/followups";
-import { fetchUnconvertedLeadsAction } from "@/app/actions/leads";
-import { getCurrentUserProfileAction } from "@/app/actions/profile";
+import { fetchUnconvertedLeadsPaginatedAction, fetchLeadDetailAction } from "@/app/actions/leads";
+import { useUserProfile } from "@/components/layout/UserProfileContext";
 import { CreateFollowupModal } from "@/components/followups/CreateFollowupModal";
 import { CompleteFollowupModal } from "@/components/followups/CompleteFollowupModal";
 import { FollowupDetailModal } from "@/components/followups/FollowupDetailModal";
@@ -118,6 +118,21 @@ export default function FollowupsPage() {
   const [isImportModalOpen, setIsImportModalOpen] = useState(false);
   const [selectedLeadForDetail, setSelectedLeadForDetail] = useState<any | null>(null);
   const [selectedLeadForConvert, setSelectedLeadForConvert] = useState<any | null>(null);
+  const [leadPage, setLeadPage] = useState(1);
+  const [leadTotalCount, setLeadTotalCount] = useState(0);
+  const [leadStats, setLeadStats] = useState({ total: 0, pending: 0, inProgress: 0, completed: 0, overdue: 0 });
+
+  const openLeadDetail = async (lead: any) => {
+    setSelectedLeadForDetail(lead);
+    try {
+      const fullLead = await fetchLeadDetailAction(lead.id);
+      if (fullLead) {
+        setSelectedLeadForDetail(fullLead);
+      }
+    } catch {
+      // Keep preview lead if detail fetch fails
+    }
+  };
 
   // Modals state
   const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
@@ -130,21 +145,20 @@ export default function FollowupsPage() {
   const requestIdRef = useRef(0);
   const inFlightRef = useRef(false);
 
-  // Load user profile
+  // Reuse user profile from CRM layout context (avoids duplicate Server Action)
+  const layoutProfile = useUserProfile();
   useEffect(() => {
-    getCurrentUserProfileAction().then((p) => {
-      if (p) {
-        setCurrentUserId(p.id);
-        const adminUser = p.role === "admin";
-        const yogeethaManager =
-          p.email?.toLowerCase() === "growth.brand360s@gmail.com" ||
-          (p.role as string) === "manager";
+    if (layoutProfile) {
+      setCurrentUserId(layoutProfile.id || null);
+      const adminUser = layoutProfile.role === "admin";
+      const yogeethaManager =
+        layoutProfile.email?.toLowerCase() === "growth.brand360s@gmail.com" ||
+        (layoutProfile.role as string) === "manager";
 
-        setIsAdmin(adminUser);
-        setCanImportLeads(adminUser || yogeethaManager);
-      }
-    });
-  }, []);
+      setIsAdmin(adminUser);
+      setCanImportLeads(adminUser || yogeethaManager);
+    }
+  }, [layoutProfile]);
 
   const loadData = useCallback(async () => {
     if (inFlightRef.current) return;
@@ -154,10 +168,12 @@ export default function FollowupsPage() {
     setErrorMessage(null);
 
     try {
-      const lData = await fetchUnconvertedLeadsAction();
+      const res = await fetchUnconvertedLeadsPaginatedAction({ page: leadPage, pageSize: 50 });
       if (currentReqId === requestIdRef.current) {
         setFollowups([]);
-        setUnconvertedLeads(lData || []);
+        setUnconvertedLeads(res.items || []);
+        setLeadTotalCount(res.totalCount || 0);
+        if (res.stats) setLeadStats(res.stats);
       }
     } catch (err: any) {
       if (currentReqId === requestIdRef.current) {
@@ -599,7 +615,7 @@ export default function FollowupsPage() {
                       </td>
                       <td className="py-3 px-3.5">
                         <button
-                          onClick={() => setSelectedLeadForDetail(lead)}
+                          onClick={() => openLeadDetail(lead)}
                           className="font-bold text-slate-900 hover:text-[#0481A2] text-left transition-colors cursor-pointer block"
                         >
                           {lead.companyName}
@@ -649,7 +665,7 @@ export default function FollowupsPage() {
                       <td className="py-3 px-3 text-center whitespace-nowrap">
                         <div className="inline-flex items-center justify-center gap-1.5">
                           <button
-                            onClick={() => setSelectedLeadForDetail(lead)}
+                            onClick={() => openLeadDetail(lead)}
                             className="px-2.5 py-1.5 rounded-lg bg-[#F0F8FA] hover:bg-[#E0F2F7] text-[#0481A2] border border-[#D5EBF1] font-semibold text-xs transition-all shadow-2xs cursor-pointer"
                             title="Manage Lead & View Details"
                           >

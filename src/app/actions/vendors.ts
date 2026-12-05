@@ -21,14 +21,23 @@ export async function fetchVendorsAction() {
     const { data, error } = await supabase
       .from("vendors")
       .select(`
-        *,
+        id,
+        name,
+        company,
+        contact_person,
+        phone,
+        email,
+        category,
+        services_provided,
+        status,
+        notes,
+        created_at,
         assignments:service_vendors (
           id,
           agreed_cost,
           payment_status,
           client_service:client_services!client_service_id (
             id,
-            service_name,
             service_status
           )
         )
@@ -40,9 +49,13 @@ export async function fetchVendorsAction() {
       return { data: [], error: error.message };
     }
 
-    const { data: vendorPayments } = await supabase
-      .from("vendor_payments")
-      .select("vendor_id, amount, payment_status");
+    const vendorIds = (data || []).map((v: any) => v.id).filter(Boolean);
+    const { data: vendorPayments } = vendorIds.length > 0
+      ? await supabase
+          .from("vendor_payments")
+          .select("vendor_id, amount, payment_status")
+          .in("vendor_id", vendorIds)
+      : { data: [] };
 
     const paidByVendor: Record<string, number> = {};
     for (const p of vendorPayments || []) {

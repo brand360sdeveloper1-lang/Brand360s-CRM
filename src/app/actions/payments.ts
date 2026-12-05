@@ -1961,15 +1961,15 @@ export async function verifyPaymentAction(input: {
 
 
 export async function fetchPaymentsBundleAction() {
-  const [{ fetchClientsAction }, { fetchOverallFinancialSummaryAction }] = await Promise.all([
+  const [{ fetchClientsKpiSummaryAction }, { fetchOverallFinancialSummaryAction }] = await Promise.all([
     import("@/app/actions/clients"),
     import("@/app/actions/overall-financials"),
   ]);
-  const [overallSummary, clientsList, payments, installments] = await Promise.all([
+  const [overallSummary, clientKpis, payments, installments] = await Promise.all([
     fetchOverallFinancialSummaryAction(),
-    fetchClientsAction(),
+    fetchClientsKpiSummaryAction(),
     fetchPaymentsAction(),
     fetchAllInstallmentsAction(),
   ]);
-  return { overallSummary, clientsList, payments, installments };
+  return { overallSummary, clientKpis, payments, installments };
 }

@@ -1,13 +1,21 @@
 "use client";
 
 import { useState, useTransition } from "react";
+import dynamic from "next/dynamic";
 import { DashboardHeader } from "@/components/dashboard/DashboardHeader";
 import { DashboardKpiRow } from "@/components/dashboard/DashboardKpiRow";
 import { FollowupSummaryRow } from "@/components/dashboard/FollowupSummaryRow";
-import { SalesServiceAnalyticsCard } from "@/components/dashboard/SalesServiceAnalyticsCard";
 import { SalespersonPerformanceSection } from "@/components/dashboard/SalespersonPerformanceSection";
 import { RecentActivityCard } from "@/components/dashboard/RecentActivityCard";
 import { TasksAlerts } from "@/components/dashboard/TasksAlerts";
+
+const SalesServiceAnalyticsCard = dynamic(
+  () => import("@/components/dashboard/SalesServiceAnalyticsCard").then((m) => m.SalesServiceAnalyticsCard),
+  {
+    ssr: false,
+    loading: () => <div className="h-[360px] rounded-2xl bg-white border border-slate-200/80 animate-pulse" />,
+  }
+);
 import { DashboardData, DashboardPeriod, fetchDashboardDataAction } from "@/app/actions/dashboard";
 
 interface DashboardClientViewProps {
