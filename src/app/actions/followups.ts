@@ -47,6 +47,12 @@ function normalizeFollowupType(rawType?: string | null): string {
     case "Phone Call":
     case "Call":
       return "Call";
+    case "Zoom":
+    case "Zoom Meeting":
+      return "Zoom";
+    case "Direct Meeting":
+    case "In-person":
+      return "Direct Meeting";
     case "Email":
       return "Email";
     case "Meeting":

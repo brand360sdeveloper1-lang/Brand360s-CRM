@@ -252,7 +252,11 @@ export function ReportsContentTabs({
     let pending = 0;
     let overdue = 0;
     const byAssignee = new Map<string, number>();
-    const byType = new Map<string, number>();
+    const byType = new Map<string, number>([
+      ["Call", 0],
+      ["Zoom", 0],
+      ["Direct Meeting", 0],
+    ]);
 
     clientFollowupsList.forEach((cf) => {
       const st = (cf.status || "Pending").toLowerCase();
@@ -262,9 +266,26 @@ export function ReportsContentTabs({
 
       const rep = cf.assignedTo || "Unassigned";
       byAssignee.set(rep, (byAssignee.get(rep) || 0) + 1);
-      const t = cf.followUpType || "Call";
-      byType.set(t, (byType.get(t) || 0) + 1);
+      const rawType = (cf.followUpType || "Call").trim();
+      const lower = rawType.toLowerCase();
+      const normalizedChannel =
+        lower === "call" || lower === "phone call"
+          ? "Call"
+          : lower.includes("zoom")
+          ? "Zoom"
+          : lower === "direct meeting" || lower === "meeting" || lower === "in-person"
+          ? "Direct Meeting"
+          : rawType;
+      byType.set(normalizedChannel, (byType.get(normalizedChannel) || 0) + 1);
     });
+
+    const coreChannels = ["Call", "Zoom", "Direct Meeting"];
+    const orderedTypes: [string, number][] = [
+      ...coreChannels.map((c): [string, number] => [c, byType.get(c) || 0]),
+      ...Array.from(byType.entries())
+        .filter(([k, v]) => !coreChannels.includes(k) && v > 0)
+        .sort((a, b) => b[1] - a[1]),
+    ];
 
     return {
       total: clientFollowupsList.length,
@@ -272,7 +293,7 @@ export function ReportsContentTabs({
       pending,
       overdue,
       byAssignee: Array.from(byAssignee.entries()).sort((a, b) => b[1] - a[1]),
-      byType: Array.from(byType.entries()).sort((a, b) => b[1] - a[1]),
+      byType: orderedTypes,
     };
   }, [clientFollowupsList]);
 

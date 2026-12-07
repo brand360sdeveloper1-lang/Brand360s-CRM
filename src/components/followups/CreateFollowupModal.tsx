@@ -10,6 +10,8 @@ import { useModalScrollLock } from "@/lib/hooks/useModalScrollLock";
 
 const FOLLOWUP_TYPES = [
   "Call",
+  "Zoom",
+  "Direct Meeting",
   "Email",
   "Meeting",
   "Document Collection",
@@ -499,6 +501,8 @@ export function CreateFollowupModal({
                   className="px-2 py-2 border border-slate-200 rounded-lg text-xs bg-white focus:outline-none"
                 >
                   <option value="Phone">Phone</option>
+                  <option value="Zoom">Zoom</option>
+                  <option value="Direct Meeting">Direct Meeting</option>
                   <option value="WhatsApp">WhatsApp</option>
                   <option value="Email">Email</option>
                   <option value="In-person">In-person</option>

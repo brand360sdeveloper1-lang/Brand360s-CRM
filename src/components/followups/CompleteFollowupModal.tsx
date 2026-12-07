@@ -36,9 +36,10 @@ const OUTCOMES = [
 ];
 
 const NEXT_FOLLOWUP_TYPES = [
-  { value: "Call", label: "Phone Call" },
+  { value: "Call", label: "Call" },
+  { value: "Zoom", label: "Zoom" },
+  { value: "Direct Meeting", label: "Direct Meeting" },
   { value: "Email", label: "Email Outreach" },
-  { value: "Meeting", label: "Client Meeting / Demo" },
   { value: "Document Collection", label: "Send Proposal / Documentation" },
   { value: "Payment Reminder", label: "Payment Reminder" },
   { value: "Other", label: "General Follow-up" },
