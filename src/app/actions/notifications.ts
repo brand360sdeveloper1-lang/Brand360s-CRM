@@ -17,6 +17,31 @@ function getAdminClient() {
 }
 
 /**
+ * Lightweight unread notification count for initial navbar/header badge rendering.
+ */
+export async function fetchUnreadNotificationCountAction(): Promise<{ unreadCount: number }> {
+  if (!isSupabaseConfigured()) {
+    return { unreadCount: 0 };
+  }
+
+  try {
+    const supabase = await createClient();
+    const { data: { user } } = await supabase.auth.getUser();
+    if (!user) return { unreadCount: 0 };
+
+    const { count } = await supabase
+      .from("notifications")
+      .select("id", { count: "exact", head: true })
+      .eq("recipient_id", user.id)
+      .eq("is_read", false);
+
+    return { unreadCount: count ?? 0 };
+  } catch {
+    return { unreadCount: 0 };
+  }
+}
+
+/**
  * Fetch current user notifications with category filter & limit.
  * Dynamically computes real-time service deadlines (overdue, due today, 1-3d, 4-7d)
  * and follow-up reminders directly from database records, merged with persisted notifications.

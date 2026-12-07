@@ -509,7 +509,7 @@ export async function createClientAction(
   return { success: true, clientId: data.id };
 }
 
-export async function fetchClientsAction() {
+export async function fetchClientsAction(options?: { page?: number; pageSize?: number }) {
   if (!isSupabaseConfigured()) {
     return [];
   }
@@ -517,7 +517,7 @@ export async function fetchClientsAction() {
   try {
     const supabase = await createClient();
 
-    const { data, error } = await supabase
+    let query = supabase
       .from("clients")
       .select(`
         *,
@@ -535,7 +535,6 @@ export async function fetchClientsAction() {
           start_date,
           expected_completion_date,
           service_status,
-          fulfillment_stages,
           current_stage_name,
           current_stage_description,
           progress_percentage,
@@ -543,6 +542,14 @@ export async function fetchClientsAction() {
         )
       `)
       .order("created_at", { ascending: false });
+
+    if (options?.page && options?.pageSize) {
+      const from = (options.page - 1) * options.pageSize;
+      const to = from + options.pageSize - 1;
+      query = query.range(from, to);
+    }
+
+    const { data, error } = await query;
 
     if (error) {
       console.error(
@@ -1045,4 +1052,243 @@ export async function fetchClientsKpiSummaryAction() {
     amountCollected,
     totalOutstanding,
   };
+}
+
+export async function fetchClientsPaginatedAction(params?: {
+  page?: number;
+  pageSize?: number;
+  search?: string;
+  statusFilter?: string;
+  salespersonFilter?: string;
+  sortBy?: string;
+  sortDir?: "asc" | "desc";
+}) {
+  const page = Math.max(1, params?.page || 1);
+  const pageSize = Math.max(1, params?.pageSize || 20);
+  if (!isSupabaseConfigured()) {
+    return { data: [], totalCount: 0, currentPage: page, pageSize, totalPages: 1 };
+  }
+
+  try {
+    const supabase = await createClient();
+    let query = supabase
+      .from("clients")
+      .select(
+        `
+        *,
+        assigned_profile:profiles!assigned_salesperson(full_name, email),
+        services:client_services(
+          id,
+          service_name,
+          service_category,
+          service_fee,
+          govt_fee,
+          total_amount,
+          tax_rate,
+          tax_amount,
+          assigned_employee_id,
+          start_date,
+          expected_completion_date,
+          service_status,
+          current_stage_name,
+          current_stage_description,
+          progress_percentage,
+          assigned_profile:profiles!assigned_employee_id(full_name)
+        )
+      `,
+        { count: "exact" }
+      );
+
+    if (params?.search?.trim()) {
+      const q = params.search.trim();
+      query = query.or(
+        `company_name.ilike.%${q}%,contact_person.ilike.%${q}%,email.ilike.%${q}%,phone.ilike.%${q}%,client_code.ilike.%${q}%`
+      );
+    }
+
+    if (params?.statusFilter && params.statusFilter !== "All") {
+      if (params.statusFilter === "Archived") {
+        query = query.eq("is_archived", true);
+      } else {
+        query = query.eq("is_archived", false).eq("status", params.statusFilter);
+      }
+    }
+
+    if (params?.salespersonFilter && params.salespersonFilter !== "All") {
+      query = query.eq("assigned_salesperson", params.salespersonFilter);
+    }
+
+    const from = (page - 1) * pageSize;
+    const to = from + pageSize - 1;
+
+    const allowedSortCols = new Set(["company_name", "created_at", "status", "client_code"]);
+    const orderCol = params?.sortBy && allowedSortCols.has(params.sortBy) ? params.sortBy : "created_at";
+    const ascending = params?.sortDir === "asc";
+
+    const { data, count, error } = await query
+      .order(orderCol, { ascending })
+      .range(from, to);
+
+    if (error) {
+      console.error("Error in fetchClientsPaginatedAction:", error);
+      return { data: [], totalCount: 0, currentPage: page, pageSize, totalPages: 1 };
+    }
+
+    const totalCount = count || 0;
+    const totalPages = Math.max(1, Math.ceil(totalCount / pageSize));
+    const pageRows = data || [];
+
+    if (pageRows.length === 0) {
+      return {
+        data: [],
+        totalCount,
+        currentPage: page,
+        pageSize,
+        totalPages,
+      };
+    }
+
+    const clientIds = pageRows.map((c: any) => c.id);
+    const {
+      invoices: fetchedInvoices,
+      payments: fetchedPayments,
+      allocations: fetchedAllocations,
+    } = await fetchAuthorizedClientsFinancialRecords(supabase, clientIds);
+
+    const invoicesByClient: Record<string, any[]> = {};
+    fetchedInvoices.forEach((inv: any) => {
+      if (!invoicesByClient[inv.client_id]) invoicesByClient[inv.client_id] = [];
+      invoicesByClient[inv.client_id].push(inv);
+    });
+
+    const paymentsByClient: Record<string, any[]> = {};
+    fetchedPayments.forEach((pmt: any) => {
+      if (!paymentsByClient[pmt.client_id]) paymentsByClient[pmt.client_id] = [];
+      paymentsByClient[pmt.client_id].push(pmt);
+    });
+
+    const enrichedData = pageRows.map((client: any) => {
+      const clientInvs = invoicesByClient[client.id] || [];
+      const clientPmts = paymentsByClient[client.id] || [];
+      const clientInvIds = new Set(clientInvs.map((i: any) => i.id));
+      const clientPmtIds = new Set(clientPmts.map((p: any) => p.id));
+      const clientAllocs = fetchedAllocations.filter(
+        (a: any) => a.client_id === client.id || clientInvIds.has(a.invoice_id) || clientPmtIds.has(a.payment_id)
+      );
+
+      const clientFinancials = calculateClientFinancials({
+        clientId: client.id,
+        services: client.services || [],
+        invoices: clientInvs,
+        payments: clientPmts,
+        allocations: clientAllocs,
+      });
+
+      const enrichedServices = (client.services || []).map((s: any) => {
+        const matchingInvoices = clientInvs.filter((inv: any) => {
+          if (inv.items && inv.items.some((it: any) => it.client_service_id === s.id)) return true;
+          if ((client.services || []).length === 1 && !inv.items?.some((it: any) => it.client_service_id && it.client_service_id !== s.id)) return true;
+          return false;
+        });
+
+        const matchingInvIds = new Set(matchingInvoices.map((i: any) => i.id));
+        const validPaymentIds = new Set(
+          clientPmts
+            .filter((p: any) => !["Reversed", "Failed", "Cancelled", "Deleted", "Rejected"].includes(p.status))
+            .map((p: any) => p.id)
+        );
+        let serviceAllocatedAmount = clientAllocs
+          .filter(
+            (a: any) =>
+              (!a.payment_id || validPaymentIds.has(a.payment_id)) &&
+              (a.client_service_id === s.id || matchingInvIds.has(a.invoice_id))
+          )
+          .reduce((sum: number, a: any) => sum + (Number(a.allocated_amount ?? a.amount) || 0), 0);
+
+        if ((client.services || []).length === 1 && serviceAllocatedAmount === 0 && clientFinancials.collectedAmount > 0) {
+          serviceAllocatedAmount = clientFinancials.collectedAmount;
+        }
+
+        const svcFinancials = calculateServiceFinancials({
+          service: s,
+          serviceInvoices: matchingInvoices,
+          serviceAllocatedAmount,
+        });
+
+        return {
+          ...s,
+          contract_value: svcFinancials.contractValue,
+          total_amount: svcFinancials.contractValue,
+          invoicedAmount: svcFinancials.invoicedAmount,
+          amountPaid: svcFinancials.collectedAmount,
+          outstandingAmount: svcFinancials.outstandingAmount,
+          paymentStatus: svcFinancials.paymentStatus,
+          hasIssuedInvoice: svcFinancials.hasIssuedInvoice,
+          serviceInvoices: matchingInvoices,
+        };
+      });
+
+      return {
+        ...client,
+        services: enrichedServices,
+        contract_value: clientFinancials.contractValue,
+        invoicedAmount: clientFinancials.invoicedAmount,
+        amount_paid: clientFinancials.collectedAmount,
+        collectedAmount: clientFinancials.collectedAmount,
+        outstandingAmount: clientFinancials.invoiceOutstanding,
+        balanceReceivable: clientFinancials.invoiceOutstanding,
+        balance_receivable: clientFinancials.invoiceOutstanding,
+        paymentsReceived: clientFinancials.collectedAmount,
+        payments_received: clientFinancials.collectedAmount,
+        paymentStatus: clientFinancials.paymentStatus,
+        hasIssuedInvoice: clientFinancials.invoicedAmount > 0,
+      };
+    });
+
+    return {
+      data: enrichedData,
+      totalCount,
+      currentPage: page,
+      pageSize,
+      totalPages,
+    };
+  } catch (err) {
+    console.error("Error in fetchClientsPaginatedAction:", err);
+    return { data: [], totalCount: 0, currentPage: page, pageSize, totalPages: 1 };
+  }
+}
+
+export async function fetchClientsSecondaryBundleAction() {
+  const [{ fetchPendingClientFollowupsAction, fetchPendingFollowupsCountAction }, { fetchActiveServicesCountAction }] =
+    await Promise.all([
+      import("@/app/actions/followups"),
+      import("@/app/actions/services"),
+    ]);
+  const [salespeople, pendingFollowups, kpis, pendingFollowupsCount, activeServicesCount] =
+    await Promise.all([
+      fetchSalespeopleAction(),
+      fetchPendingClientFollowupsAction(),
+      fetchClientsKpiSummaryAction(),
+      fetchPendingFollowupsCountAction(),
+      fetchActiveServicesCountAction(),
+    ]);
+  return { salespeople, pendingFollowups, kpis, pendingFollowupsCount, activeServicesCount };
+}
+
+export async function fetchClientsBundleAction() {
+  const [{ fetchPendingClientFollowupsAction, fetchPendingFollowupsCountAction }, { fetchActiveServicesCountAction }] =
+    await Promise.all([
+      import("@/app/actions/followups"),
+      import("@/app/actions/services"),
+    ]);
+  const [records, salespeople, pendingFollowups, kpis, pendingFollowupsCount, activeServicesCount] =
+    await Promise.all([
+      fetchClientsAction(),
+      fetchSalespeopleAction(),
+      fetchPendingClientFollowupsAction(),
+      fetchClientsKpiSummaryAction(),
+      fetchPendingFollowupsCountAction(),
+      fetchActiveServicesCountAction(),
+    ]);
+  return { records, salespeople, pendingFollowups, kpis, pendingFollowupsCount, activeServicesCount };
 }

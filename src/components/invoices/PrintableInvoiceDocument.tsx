@@ -168,47 +168,72 @@ export const PrintableInvoiceDocument = forwardRef<HTMLDivElement, PrintableInvo
 
         {/* Client / Bill To & Tax Identification */}
         <div
-          className={`pdf-avoid-break grid grid-cols-2 gap-5 bg-slate-50 rounded-lg border border-slate-200 text-xs ${
-            forPdf ? "p-3" : "p-4"
+          className={`pdf-avoid-break grid grid-cols-2 gap-6 bg-slate-50 rounded-lg border border-slate-200 text-xs ${
+            forPdf ? "p-3.5" : "p-4"
           }`}
         >
-          <div className="min-w-0 break-words">
-            <span className="font-bold text-[#0481A2] uppercase tracking-wider text-[10px] block mb-0.5">
+          <div className="min-w-0 break-words text-[11px] text-slate-700">
+            <span className="font-bold text-[#0481A2] uppercase tracking-wider text-[10px] block mb-1.5">
               Billed To
             </span>
-            <h4 className="font-bold text-slate-900 text-sm leading-snug">
-              {client?.companyName || client?.company_name || "Client Company"}
-            </h4>
-            <p className="text-slate-700 mt-0.5 text-[11px]">
-              Attn: {client?.contactPerson || client?.contact_person || "Finance Dept"}
-            </p>
-            <p className="text-slate-600 mt-0.5 leading-snug text-[11px]">
-              {client?.address || client?.city || "Tamil Nadu, India"}
-            </p>
-            {clientContactLine && (
-              <p className="text-slate-500 mt-0.5 text-[10.5px] break-all">{clientContactLine}</p>
-            )}
+            <div className="space-y-1">
+              <div className="flex items-baseline justify-between gap-3">
+                <span className="font-semibold text-slate-600 shrink-0">Company</span>
+                <span className="font-sans font-bold text-slate-900 text-right">
+                  {client?.companyName || client?.company_name || "Client Company"}
+                </span>
+              </div>
+              <div className="flex items-baseline justify-between gap-3">
+                <span className="font-semibold text-slate-600 shrink-0">Contact Person</span>
+                <span className="text-slate-900 text-right">
+                  {client?.contactPerson || client?.contact_person || "Finance Dept"}
+                </span>
+              </div>
+              <div className="flex items-baseline justify-between gap-3">
+                <span className="font-semibold text-slate-600 shrink-0">Address</span>
+                <span className="text-slate-700 text-right">
+                  {client?.address || client?.city || "Tamil Nadu, India"}
+                </span>
+              </div>
+              {clientContactLine && (
+                <div className="flex items-baseline justify-between gap-3">
+                  <span className="font-semibold text-slate-600 shrink-0">Contact</span>
+                  <span className="text-slate-600 text-right break-all">{clientContactLine}</span>
+                </div>
+              )}
+            </div>
           </div>
 
-          <div className="min-w-0 space-y-0.5 text-[11px] text-slate-700 break-words">
-            <span className="font-bold text-[#0481A2] uppercase tracking-wider text-[10px] block mb-0.5">
+          <div className="min-w-0 border-l border-slate-200 pl-6 text-[11px] text-slate-700 break-words">
+            <span className="font-bold text-[#0481A2] uppercase tracking-wider text-[10px] block mb-1.5">
               Client Tax Identification
             </span>
-            <p>
-              <strong className="text-slate-800">GSTIN:</strong>{" "}
-              <span className="font-mono">{client?.gstNumber || client?.gst_number || "Unregistered"}</span>
-            </p>
-            <p>
-              <strong className="text-slate-800">PAN:</strong>{" "}
-              <span className="font-mono">{client?.panNumber || client?.pan_number || "Not Provided"}</span>
-            </p>
-            <p>
-              <strong className="text-slate-800">Place of Supply:</strong> {client?.state || "Tamil Nadu"} (33)
-            </p>
-            <p>
-              <strong className="text-slate-800">Billing Category:</strong>{" "}
-              {invoice?.billingType || invoice?.billing_type || "Full Payment"}
-            </p>
+            <div className="space-y-1">
+              <div className="flex items-baseline justify-between gap-3">
+                <span className="font-semibold text-slate-600 shrink-0">GSTIN</span>
+                <span className="font-mono text-slate-900 text-right">
+                  {client?.gstNumber || client?.gst_number || "Unregistered"}
+                </span>
+              </div>
+              <div className="flex items-baseline justify-between gap-3">
+                <span className="font-semibold text-slate-600 shrink-0">PAN</span>
+                <span className="font-mono text-slate-900 text-right">
+                  {client?.panNumber || client?.pan_number || "Not Provided"}
+                </span>
+              </div>
+              <div className="flex items-baseline justify-between gap-3">
+                <span className="font-semibold text-slate-600 shrink-0">Place of Supply</span>
+                <span className="text-slate-900 text-right">
+                  {client?.state || "Tamil Nadu"} (33)
+                </span>
+              </div>
+              <div className="flex items-baseline justify-between gap-3">
+                <span className="font-semibold text-slate-600 shrink-0">Billing Category</span>
+                <span className="text-slate-900 font-medium text-right">
+                  {invoice?.billingType || invoice?.billing_type || "Full Payment"}
+                </span>
+              </div>
+            </div>
           </div>
         </div>
 
@@ -370,7 +395,7 @@ export const PrintableInvoiceDocument = forwardRef<HTMLDivElement, PrintableInvo
             })()}
             {discountAmount > 0 && (
               <div className="flex justify-between py-0.5 border-b border-slate-100 text-emerald-700">
-                <span>Discount ({discountPct}%):</span>
+                <span>Discount:</span>
                 <span className="font-semibold font-number whitespace-nowrap">
                   -{formatINR(discountAmount)}
                 </span>
@@ -523,18 +548,52 @@ export const PrintableInvoiceDocument = forwardRef<HTMLDivElement, PrintableInvo
 
         {/* Terms and Signature */}
         <div
-          className={`pdf-avoid-break border-t border-slate-200 grid grid-cols-2 gap-6 text-[10px] text-slate-500 ${
+          className={`pdf-avoid-break border-t border-slate-200 text-[9.5px] text-slate-600 space-y-4 ${
             forPdf ? "pt-3" : "pt-5"
           }`}
         >
-          <div className="min-w-0">
-            <strong className="block text-slate-700 uppercase tracking-wider mb-0.5">
+          <div>
+            <strong className="block text-slate-800 uppercase tracking-wider text-[10px] mb-1.5">
               Terms &amp; Conditions
             </strong>
-            <p className="leading-relaxed">{invoice.terms || settingsData.terms_conditions}</p>
+            <ol className="grid grid-cols-2 gap-x-6 gap-y-1 list-decimal list-inside leading-snug">
+              <li>
+                <strong className="text-slate-700">Payment Terms:</strong> Payment is due within 15/30 days of the invoice date via bank transfer, NEFT, RTGS, or UPI.
+              </li>
+              <li>
+                <strong className="text-slate-700">Government Fees:</strong> Filing, registration, domain, and hosting fees must be paid 100% in advance.
+              </li>
+              <li>
+                <strong className="text-slate-700">Third-Party Costs:</strong> Ad budgets, stock media, plugins, and software subscriptions are billed separately or funded in advance.
+              </li>
+              <li>
+                <strong className="text-slate-700">Late Payments:</strong> Overdue amounts attract 1.5% monthly interest. Services may be paused until payment is cleared.
+              </li>
+              <li>
+                <strong className="text-slate-700">Client Delays:</strong> We are not responsible for penalties or missed deadlines caused by delayed approvals, documents, or payments.
+              </li>
+              <li>
+                <strong className="text-slate-700">No Guarantees:</strong> Government approvals, registrations, search rankings, and campaign results are not guaranteed.
+              </li>
+              <li>
+                <strong className="text-slate-700">Ownership:</strong> Website code, designs, assets, and credentials are transferred only after full payment.
+              </li>
+              <li>
+                <strong className="text-slate-700">Scope &amp; Revisions:</strong> Additional revisions, filings, or services beyond the agreed scope are charged separately.
+              </li>
+              <li>
+                <strong className="text-slate-700">Taxes &amp; TDS:</strong> GST applies as specified. Applicable TDS must be deposited on time, with the certificate shared promptly.
+              </li>
+              <li>
+                <strong className="text-slate-700">Invoice Disputes:</strong> Discrepancies must be reported in writing within 7 days. E&amp;OE applies.
+              </li>
+              <li>
+                <strong className="text-slate-700">Jurisdiction:</strong> All disputes are subject to Chennai, Tamil Nadu jurisdiction.
+              </li>
+            </ol>
           </div>
 
-          <div className="text-right flex flex-col justify-end items-end shrink-0">
+          <div className="text-right flex flex-col justify-end items-end pt-2">
             <div className="w-40 border-b border-slate-400 pb-1 mb-1 font-bold text-slate-800 text-xs">
               {settingsData.company_name}
             </div>

@@ -57,13 +57,8 @@ export default function RenewalsPage() {
   const loadData = useCallback(async () => {
     setIsLoading(true);
     try {
-      const [data, modalData] = await Promise.all([
-        fetchRenewalsAction(),
-        fetchClientsAndServicesForRenewalAction(),
-      ]);
+      const data = await fetchRenewalsAction();
       setRenewals(data || []);
-      setModalClients(modalData.clients || []);
-      setModalServices(modalData.services || []);
     } catch {
       toastError("Error", "Failed to load renewals data.");
     } finally {
@@ -74,6 +69,21 @@ export default function RenewalsPage() {
   useEffect(() => {
     loadData();
   }, [loadData]);
+
+  const [isModalDataLoaded, setIsModalDataLoaded] = useState(false);
+  const [isModalDataLoading, setIsModalDataLoading] = useState(false);
+  useEffect(() => {
+    if (!isCreateRenewalModalOpen || isModalDataLoaded || isModalDataLoading) return;
+    setIsModalDataLoading(true);
+    fetchClientsAndServicesForRenewalAction()
+      .then((modalData) => {
+        setModalClients(modalData.clients || []);
+        setModalServices(modalData.services || []);
+        setIsModalDataLoaded(true);
+      })
+      .catch(() => {})
+      .finally(() => setIsModalDataLoading(false));
+  }, [isCreateRenewalModalOpen, isModalDataLoaded, isModalDataLoading]);
 
   // Derived unique clients and services for modal creation
   const uniqueClients = useMemo(() => {

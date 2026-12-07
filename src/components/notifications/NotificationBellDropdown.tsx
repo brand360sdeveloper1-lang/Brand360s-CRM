@@ -20,9 +20,31 @@ import {
 } from "lucide-react";
 import {
   fetchNotificationsAction,
+  fetchUnreadNotificationCountAction,
   markNotificationAsReadAction,
   markAllNotificationsAsReadAction,
 } from "@/app/actions/notifications";
+
+// Deduplicate initial/periodic unread count fetches across multiple mounted bells (e.g. TopNavbar + ClientsHeader)
+let inFlightUnreadCountPromise: Promise<{ unreadCount: number }> | null = null;
+let cachedUnreadCount: { data: { unreadCount: number }; timestamp: number } | null = null;
+
+function getDeduplicatedUnreadCount(force = false): Promise<{ unreadCount: number }> {
+  if (!force && cachedUnreadCount && Date.now() - cachedUnreadCount.timestamp < 5000) {
+    return Promise.resolve(cachedUnreadCount.data);
+  }
+  if (!inFlightUnreadCountPromise) {
+    inFlightUnreadCountPromise = fetchUnreadNotificationCountAction()
+      .then((res) => {
+        cachedUnreadCount = { data: res, timestamp: Date.now() };
+        return res;
+      })
+      .finally(() => {
+        inFlightUnreadCountPromise = null;
+      });
+  }
+  return inFlightUnreadCountPromise;
+}
 import { NotificationItem, NotificationType } from "@/lib/notifications/notification-types";
 import { createClient } from "@/lib/supabase/client";
 
@@ -48,6 +70,15 @@ export function NotificationBellDropdown({ triggerClassName }: NotificationBellD
     unread: 0,
   });
 
+  const loadUnreadCount = useCallback(async () => {
+    try {
+      const res = await getDeduplicatedUnreadCount();
+      setUnreadCount(res.unreadCount || 0);
+    } catch {
+      // Fallback
+    }
+  }, []);
+
   const loadNotifications = useCallback(async () => {
     setIsLoading(true);
     try {
@@ -62,21 +93,32 @@ export function NotificationBellDropdown({ triggerClassName }: NotificationBellD
     }
   }, [activeTab]);
 
-  // Initial load on mount and when tab changes
+  // Initial lightweight unread count on mount
   useEffect(() => {
-    loadNotifications();
-  }, [loadNotifications]);
+    loadUnreadCount();
+  }, [loadUnreadCount]);
 
-  // Controlled background polling every 60 seconds (with visibility check) instead of aggressive refetches
+  // Fetch full notification list only when dropdown is opened (or tab changes while open)
+  useEffect(() => {
+    if (isOpen) {
+      loadNotifications();
+    }
+  }, [isOpen, loadNotifications]);
+
+  // Controlled background polling every 60 seconds (with visibility check)
   useEffect(() => {
     const interval = setInterval(() => {
       if (typeof document !== "undefined" && document.visibilityState === "visible") {
-        loadNotifications();
+        if (isOpen) {
+          loadNotifications();
+        } else {
+          loadUnreadCount();
+        }
       }
     }, 60000);
 
     return () => clearInterval(interval);
-  }, [loadNotifications]);
+  }, [isOpen, loadNotifications, loadUnreadCount]);
 
   // Click outside to close
   useEffect(() => {

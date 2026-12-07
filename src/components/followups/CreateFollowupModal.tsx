@@ -37,6 +37,7 @@ interface FollowupModalProps {
   defaultContactPerson?: string;
   defaultPhone?: string;
   defaultAssignedTo?: string;
+  defaultTitle?: string;
   isAdmin?: boolean;
   isLeadMode?: boolean;
   availableLeads?: any[];
@@ -53,6 +54,7 @@ export function CreateFollowupModal({
   defaultContactPerson,
   defaultPhone,
   defaultAssignedTo,
+  defaultTitle,
   isAdmin = false,
   isLeadMode = false,
   availableLeads = [],
@@ -155,7 +157,7 @@ export function CreateFollowupModal({
       initialData?.isLead ||
       (typeof initialData?.notes === "string" && initialData.notes.trim().startsWith("{")));
 
-  const resolvedTitle = initialData?.title || "";
+  const resolvedTitle = initialData?.title || defaultTitle || "";
   const resolvedType = initialData?.followUpType || initialData?.type || "Phone Call";
   const resolvedDueDate = initialData?.dueDate || initialData?.due_date || new Date().toISOString().split("T")[0];
   const resolvedDueTime = initialData?.dueTime || initialData?.due_time || "";

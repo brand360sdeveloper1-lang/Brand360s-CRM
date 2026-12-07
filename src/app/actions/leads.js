@@ -491,6 +491,221 @@ export async function executeLeadsImportAction(formData) {
  * Fetch all unconverted leads for Follow-ups page
  * Queries `follow_ups` table directly where converted_client_id IS NULL
  */
+function extractNotesPreview(rawNotes) {
+  if (!rawNotes || typeof rawNotes !== "string") return null;
+  const trimmed = rawNotes.trim();
+  if (!trimmed) return null;
+  if (trimmed.startsWith("{")) {
+    try {
+      const parsed = JSON.parse(trimmed);
+      if (Array.isArray(parsed.history) && parsed.history.length > 0) {
+        for (const h of parsed.history) {
+          if (h.notes && typeof h.notes === "string" && h.notes.trim()) {
+            const prefix = h.outcome ? `[${h.outcome}] ` : "";
+            return `${prefix}${h.notes.trim()}`.slice(0, 200);
+          }
+        }
+        if (parsed.history[0]?.outcome) return `Recent Follow-up: ${parsed.history[0].outcome}`;
+      }
+      if (parsed.userNotes && typeof parsed.userNotes === "string" && parsed.userNotes.trim()) {
+        const prefix = parsed.lastOutcome ? `[${parsed.lastOutcome}] ` : "";
+        return `${prefix}${parsed.userNotes.trim()}`.slice(0, 200);
+      }
+      if (parsed.notes && typeof parsed.notes === "string" && parsed.notes.trim()) {
+        const prefix = parsed.lastOutcome ? `[${parsed.lastOutcome}] ` : "";
+        return `${prefix}${parsed.notes.trim()}`.slice(0, 200);
+      }
+      if (parsed.lastOutcome) return `Outcome: ${parsed.lastOutcome}`;
+      return null;
+    } catch {
+      return null;
+    }
+  }
+  return trimmed.slice(0, 200);
+}
+
+/**
+ * Paginated, lightweight unconverted leads fetch for /follow-ups.
+ * Computes summary stats across all matching records and returns only required columns + short notes preview.
+ */
+export async function fetchUnconvertedLeadsPaginatedAction({
+  page = 1,
+  pageSize = 50,
+  search = "",
+  status = "ALL",
+  priority = "ALL",
+  type = "ALL",
+} = {}) {
+  if (!isSupabaseConfigured()) {
+    return { items: [], totalCount: 0, stats: { total: 0, pending: 0, inProgress: 0, completed: 0, overdue: 0 } };
+  }
+
+  const supabase = await createClient();
+  const todayStr = new Date().toISOString().split("T")[0];
+
+  // 1. Lightweight stats query across all unconverted leads (no notes JSON)
+  const { data: statsRows } = await supabase
+    .from("follow_ups")
+    .select("status, due_date")
+    .is("converted_client_id", null)
+    .neq("status", "Converted to Client");
+
+  const stats = { total: 0, pending: 0, inProgress: 0, completed: 0, overdue: 0 };
+  if (statsRows) {
+    stats.total = statsRows.length;
+    for (const r of statsRows) {
+      const s = r.status || "Pending";
+      if (s === "Completed") stats.completed++;
+      else if (s === "In Progress" || s === "In Follow-up" || s === "Likely to Convert") stats.inProgress++;
+      else if (s !== "Cancelled") stats.pending++;
+
+      if (s !== "Completed" && s !== "Cancelled" && r.due_date && r.due_date < todayStr) {
+        stats.overdue++;
+      }
+    }
+  }
+
+  // 2. Paginated & filtered query
+  let query = supabase
+    .from("follow_ups")
+    .select(
+      `id, company_name, contact_person, phone, service_interested, title, follow_up_type, priority, status, due_date, due_time, last_follow_up, assigned_to, assigned_name, notes, created_at, converted_client_id`,
+      { count: "exact" }
+    )
+    .is("converted_client_id", null)
+    .neq("status", "Converted to Client")
+    .order("created_at", { ascending: false });
+
+  if (search && search.trim()) {
+    const q = search.trim();
+    query = query.or(`company_name.ilike.%${q}%,contact_person.ilike.%${q}%,phone.ilike.%${q}%,title.ilike.%${q}%`);
+  }
+  if (status && status !== "ALL") {
+    if (status === "OVERDUE") {
+      query = query.lt("due_date", todayStr).not("status", "in", '("Completed","Cancelled")');
+    } else {
+      query = query.eq("status", status);
+    }
+  }
+  if (priority && priority !== "ALL") {
+    query = query.eq("priority", priority);
+  }
+  if (type && type !== "ALL") {
+    query = query.eq("follow_up_type", type);
+  }
+
+  const from = Math.max(0, (page - 1) * pageSize);
+  const to = from + pageSize - 1;
+  const { data, count, error } = await query.range(from, to);
+
+  if (error) {
+    console.error("Error fetching paginated unconverted leads:", error);
+    return { items: [], totalCount: 0, stats };
+  }
+
+  const items = (data || []).map((item) => {
+    const isCompletedOrCancelled = item.status === "Completed" || item.status === "Cancelled";
+    const isOverdue = !isCompletedOrCancelled && item.due_date && item.due_date < todayStr;
+    const diffTime = item.due_date ? Math.abs(new Date(todayStr).getTime() - new Date(item.due_date).getTime()) : 0;
+    const overdueDays = isOverdue ? Math.ceil(diffTime / (1000 * 60 * 60 * 24)) : 0;
+    const preview = extractNotesPreview(item.notes);
+
+    return {
+      id: item.id,
+      companyName: item.company_name,
+      contactPerson: item.contact_person,
+      phone: item.phone || "-",
+      nicLabel: item.service_interested || "-",
+      leadStatus: item.status || "New",
+      assignedSalespersonId: item.assigned_to,
+      assignedSalespersonName: item.assigned_name || "Unassigned",
+      createdAt: item.created_at,
+      title: item.title || `Follow-up: ${item.company_name}`,
+      followUpType: item.follow_up_type || "Call",
+      dueDate: item.due_date,
+      dueTime: item.due_time || null,
+      priority: item.priority || "Medium",
+      status: item.status || "Pending",
+      notes: preview,
+      description: preview,
+      nextFollowupDate: item.due_date,
+      nextFollowupType: item.follow_up_type,
+      nextFollowupStatus: item.status,
+      lastFollowUp: item.last_follow_up || "-",
+      hasActivityLogged:
+        item.last_follow_up !== "Imported" &&
+        item.last_follow_up !== null &&
+        item.last_follow_up !== undefined &&
+        item.last_follow_up !== "New",
+      isOverdue,
+      overdueDays,
+    };
+  });
+
+  return { items, totalCount: count ?? items.length, stats };
+}
+
+/**
+ * Lazy-load full lead details (including complete notes JSON & directors) when opening LeadDetailModal.
+ */
+export async function fetchLeadDetailAction(leadId) {
+  if (!isSupabaseConfigured() || !leadId) return null;
+  const supabase = await createClient();
+  const { data: item, error } = await supabase
+    .from("follow_ups")
+    .select("*")
+    .eq("id", leadId)
+    .maybeSingle();
+
+  if (error || !item) return null;
+
+  let parsedNotes = {};
+  try {
+    if (item.notes && item.notes.startsWith("{")) {
+      parsedNotes = JSON.parse(item.notes);
+    }
+  } catch {
+    parsedNotes = {};
+  }
+
+  return {
+    id: item.id,
+    companyName: item.company_name,
+    contactPerson: item.contact_person,
+    email: parsedNotes.email || "-",
+    phone: item.phone || "-",
+    city: parsedNotes.city || "-",
+    state: parsedNotes.state || "-",
+    address: parsedNotes.address || "-",
+    entityId: parsedNotes.entityId || null,
+    entityType: parsedNotes.entityType || "-",
+    district: parsedNotes.district || "-",
+    roc: parsedNotes.roc || "-",
+    nicCode: parsedNotes.nicCode || "-",
+    nicLabel: parsedNotes.nicLabel || item.service_interested || "-",
+    dateOfIncorporation: parsedNotes.dateOfIncorporation || null,
+    paidUpCapital: parsedNotes.paidUpCapital || 0,
+    authorizedCapital: parsedNotes.authorizedCapital || 0,
+    classOfCompany: parsedNotes.classOfCompany || "-",
+    falconStatus: parsedNotes.falconStatus || "-",
+    directors: Array.isArray(parsedNotes.directors) ? parsedNotes.directors : [],
+    leadStatus: item.status || "New",
+    leadSource: parsedNotes.importSource || "Excel Import",
+    assignedSalespersonId: item.assigned_to,
+    assignedSalespersonName: item.assigned_name || "Unassigned",
+    createdAt: item.created_at,
+    title: item.title || `Follow-up: ${item.company_name}`,
+    followUpType: item.follow_up_type || "Call",
+    dueDate: item.due_date,
+    dueTime: item.due_time || null,
+    priority: item.priority || "Medium",
+    status: item.status || "Pending",
+    notes: item.notes,
+    description: item.notes,
+    lastFollowUp: item.last_follow_up || "-",
+  };
+}
+
 export async function fetchUnconvertedLeadsAction() {
   if (!isSupabaseConfigured()) {
     return [];
