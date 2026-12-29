@@ -2,6 +2,7 @@
 
 import { useEffect, useState, useCallback } from "react";
 import Link from "next/link";
+import dynamic from "next/dynamic";
 import {
   fetchComprehensiveReportsAction,
   ComprehensiveReportData,
@@ -9,10 +10,41 @@ import {
 import { ReportsHeader } from "@/components/reports/ReportsHeader";
 import { ReportsAnalyticsOverview } from "@/components/reports/ReportsAnalyticsOverview";
 import { ReportsContentTabs } from "@/components/reports/ReportsContentTabs";
-import { ReportsInsightsSections } from "@/components/reports/ReportsInsightsSections";
-import { ReportsBottomSections } from "@/components/reports/ReportsBottomSections";
 import { ShieldAlert, Loader2 } from "lucide-react";
 import { useToast } from "@/components/common/ToastProvider";
+
+const ReportsInsightsSections = dynamic(
+  () => import("@/components/reports/ReportsInsightsSections").then((m) => m.ReportsInsightsSections),
+  {
+    ssr: false,
+    loading: () => <div className="h-[280px] rounded-2xl bg-white border border-slate-200/80 animate-pulse" />,
+  }
+);
+
+const ReportsBottomSections = dynamic(
+  () => import("@/components/reports/ReportsBottomSections").then((m) => m.ReportsBottomSections),
+  {
+    ssr: false,
+    loading: () => <div className="h-[260px] rounded-2xl bg-white border border-slate-200/80 animate-pulse" />,
+  }
+);
+
+// Deduplicate identical in-flight report requests (e.g. StrictMode/double-mount) without blocking filter changes or refreshes
+const inFlightReportRequests = new Map<string, Promise<ComprehensiveReportData>>();
+function getDeduplicatedReportData(
+  dateRange: Parameters<typeof fetchComprehensiveReportsAction>[0],
+  salesperson: string
+): Promise<ComprehensiveReportData> {
+  const key = `${dateRange}:${salesperson}`;
+  let req = inFlightReportRequests.get(key);
+  if (!req) {
+    req = fetchComprehensiveReportsAction(dateRange, salesperson).finally(() => {
+      inFlightReportRequests.delete(key);
+    });
+    inFlightReportRequests.set(key, req);
+  }
+  return req;
+}
 
 export default function ReportsPage() {
   const [reportData, setReportData] = useState<ComprehensiveReportData | null>(null);
@@ -33,7 +65,7 @@ export default function ReportsPage() {
   const loadData = useCallback(async () => {
     setIsLoading(true);
     try {
-      const data = await fetchComprehensiveReportsAction(dateRange, selectedSalesperson);
+      const data = await getDeduplicatedReportData(dateRange, selectedSalesperson);
       setReportData(data);
     } catch {
       toastError("Error", "Could not load report metrics.");

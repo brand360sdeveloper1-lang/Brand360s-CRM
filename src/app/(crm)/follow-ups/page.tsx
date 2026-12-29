@@ -549,6 +549,9 @@ export default function FollowupsPage() {
             className="px-3 py-1.5 text-xs bg-white border border-[#E2E8F0] rounded-lg text-slate-700 font-medium cursor-pointer"
           >
             <option value="All">All Types</option>
+            <option value="Call">Call</option>
+            <option value="Zoom">Zoom</option>
+            <option value="Direct Meeting">Direct Meeting</option>
             <option value="Phone Call">Phone Call</option>
             <option value="Email">Email</option>
             <option value="Meeting">Meeting</option>

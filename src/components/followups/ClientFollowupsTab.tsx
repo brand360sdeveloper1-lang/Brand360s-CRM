@@ -154,6 +154,8 @@ export function ClientFollowupsTab({
   const getTypeIcon = (type?: string) => {
     const t = (type || "").toLowerCase();
     if (t.includes("call") || t.includes("phone")) return <PhoneCall size={13} className="text-[#0481A2]" />;
+    if (t.includes("zoom")) return <Calendar size={13} className="text-indigo-600" />;
+    if (t.includes("meeting")) return <Calendar size={13} className="text-purple-600" />;
     if (t.includes("mail")) return <Mail size={13} className="text-blue-600" />;
     if (t.includes("meet")) return <MessageSquare size={13} className="text-purple-600" />;
     return <Calendar size={13} className="text-slate-600" />;

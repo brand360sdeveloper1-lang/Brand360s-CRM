@@ -1136,8 +1136,117 @@ export async function fetchClientsPaginatedAction(params?: {
 
     const totalCount = count || 0;
     const totalPages = Math.max(1, Math.ceil(totalCount / pageSize));
+    const pageRows = data || [];
+
+    if (pageRows.length === 0) {
+      return {
+        data: [],
+        totalCount,
+        currentPage: page,
+        pageSize,
+        totalPages,
+      };
+    }
+
+    const clientIds = pageRows.map((c: any) => c.id);
+    const {
+      invoices: fetchedInvoices,
+      payments: fetchedPayments,
+      allocations: fetchedAllocations,
+    } = await fetchAuthorizedClientsFinancialRecords(supabase, clientIds);
+
+    const invoicesByClient: Record<string, any[]> = {};
+    fetchedInvoices.forEach((inv: any) => {
+      if (!invoicesByClient[inv.client_id]) invoicesByClient[inv.client_id] = [];
+      invoicesByClient[inv.client_id].push(inv);
+    });
+
+    const paymentsByClient: Record<string, any[]> = {};
+    fetchedPayments.forEach((pmt: any) => {
+      if (!paymentsByClient[pmt.client_id]) paymentsByClient[pmt.client_id] = [];
+      paymentsByClient[pmt.client_id].push(pmt);
+    });
+
+    const enrichedData = pageRows.map((client: any) => {
+      const clientInvs = invoicesByClient[client.id] || [];
+      const clientPmts = paymentsByClient[client.id] || [];
+      const clientInvIds = new Set(clientInvs.map((i: any) => i.id));
+      const clientPmtIds = new Set(clientPmts.map((p: any) => p.id));
+      const clientAllocs = fetchedAllocations.filter(
+        (a: any) => a.client_id === client.id || clientInvIds.has(a.invoice_id) || clientPmtIds.has(a.payment_id)
+      );
+
+      const clientFinancials = calculateClientFinancials({
+        clientId: client.id,
+        services: client.services || [],
+        invoices: clientInvs,
+        payments: clientPmts,
+        allocations: clientAllocs,
+      });
+
+      const enrichedServices = (client.services || []).map((s: any) => {
+        const matchingInvoices = clientInvs.filter((inv: any) => {
+          if (inv.items && inv.items.some((it: any) => it.client_service_id === s.id)) return true;
+          if ((client.services || []).length === 1 && !inv.items?.some((it: any) => it.client_service_id && it.client_service_id !== s.id)) return true;
+          return false;
+        });
+
+        const matchingInvIds = new Set(matchingInvoices.map((i: any) => i.id));
+        const validPaymentIds = new Set(
+          clientPmts
+            .filter((p: any) => !["Reversed", "Failed", "Cancelled", "Deleted", "Rejected"].includes(p.status))
+            .map((p: any) => p.id)
+        );
+        let serviceAllocatedAmount = clientAllocs
+          .filter(
+            (a: any) =>
+              (!a.payment_id || validPaymentIds.has(a.payment_id)) &&
+              (a.client_service_id === s.id || matchingInvIds.has(a.invoice_id))
+          )
+          .reduce((sum: number, a: any) => sum + (Number(a.allocated_amount ?? a.amount) || 0), 0);
+
+        if ((client.services || []).length === 1 && serviceAllocatedAmount === 0 && clientFinancials.collectedAmount > 0) {
+          serviceAllocatedAmount = clientFinancials.collectedAmount;
+        }
+
+        const svcFinancials = calculateServiceFinancials({
+          service: s,
+          serviceInvoices: matchingInvoices,
+          serviceAllocatedAmount,
+        });
+
+        return {
+          ...s,
+          contract_value: svcFinancials.contractValue,
+          total_amount: svcFinancials.contractValue,
+          invoicedAmount: svcFinancials.invoicedAmount,
+          amountPaid: svcFinancials.collectedAmount,
+          outstandingAmount: svcFinancials.outstandingAmount,
+          paymentStatus: svcFinancials.paymentStatus,
+          hasIssuedInvoice: svcFinancials.hasIssuedInvoice,
+          serviceInvoices: matchingInvoices,
+        };
+      });
+
+      return {
+        ...client,
+        services: enrichedServices,
+        contract_value: clientFinancials.contractValue,
+        invoicedAmount: clientFinancials.invoicedAmount,
+        amount_paid: clientFinancials.collectedAmount,
+        collectedAmount: clientFinancials.collectedAmount,
+        outstandingAmount: clientFinancials.invoiceOutstanding,
+        balanceReceivable: clientFinancials.invoiceOutstanding,
+        balance_receivable: clientFinancials.invoiceOutstanding,
+        paymentsReceived: clientFinancials.collectedAmount,
+        payments_received: clientFinancials.collectedAmount,
+        paymentStatus: clientFinancials.paymentStatus,
+        hasIssuedInvoice: clientFinancials.invoicedAmount > 0,
+      };
+    });
+
     return {
-      data: data || [],
+      data: enrichedData,
       totalCount,
       currentPage: page,
       pageSize,
