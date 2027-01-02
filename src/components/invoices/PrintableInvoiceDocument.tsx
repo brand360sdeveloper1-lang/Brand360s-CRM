@@ -593,12 +593,51 @@ export const PrintableInvoiceDocument = forwardRef<HTMLDivElement, PrintableInvo
             </ol>
           </div>
 
-          <div className="text-right flex flex-col justify-end items-end pt-2">
-            <div className="w-40 border-b border-slate-400 pb-1 mb-1 font-bold text-slate-800 text-xs">
-              {settingsData.company_name}
+          <div className="flex items-end justify-end gap-5 pt-2">
+            {balanceDue <= 0 && (
+              <div className="select-none pointer-events-none -rotate-12 opacity-90" aria-label="Paid Seal">
+                <svg width="88" height="88" viewBox="0 0 120 120" xmlns="http://www.w3.org/2000/svg">
+                  <defs>
+                    <path id="paid-top-arc" d="M 22,60 A 38,38 0 1,1 98,60" />
+                    <path id="paid-bottom-arc" d="M 22,64 A 38,38 0 0,0 98,64" />
+                  </defs>
+                  <circle cx="60" cy="60" r="54" fill="none" stroke="#164495" strokeWidth="3.5" />
+                  <circle cx="60" cy="60" r="49" fill="none" stroke="#164495" strokeWidth="1.2" />
+                  <circle cx="60" cy="60" r="30" fill="none" stroke="#164495" strokeWidth="1.8" />
+                  <text fill="#164495" fontSize="13.5" fontWeight="900" fontFamily="sans-serif" letterSpacing="1.5">
+                    <textPath href="#paid-top-arc" startOffset="50%" textAnchor="middle">
+                      BRAND 360s
+                    </textPath>
+                  </text>
+                  <text fill="#164495" fontSize="12.5" fontWeight="900" fontFamily="sans-serif" letterSpacing="2">
+                    <textPath href="#paid-bottom-arc" startOffset="50%" textAnchor="middle">
+                      INDIA
+                    </textPath>
+                  </text>
+                  <text x="19" y="64" fill="#164495" fontSize="10" textAnchor="middle">★</text>
+                  <text x="101" y="64" fill="#164495" fontSize="10" textAnchor="middle">★</text>
+                  <text
+                    x="60"
+                    y="66"
+                    fill="#164495"
+                    fontSize="18"
+                    fontWeight="900"
+                    fontFamily="serif"
+                    textAnchor="middle"
+                    letterSpacing="1.2"
+                  >
+                    PAID
+                  </text>
+                </svg>
+              </div>
+            )}
+            <div className="text-right flex flex-col justify-end items-end">
+              <div className="w-40 border-b border-slate-400 pb-1 mb-1 font-bold text-slate-800 text-xs">
+                {settingsData.company_name}
+              </div>
+              <span className="font-medium text-slate-700">Authorized Signatory</span>
+              <span className="text-[9px] text-slate-400">Electronically generated tax invoice</span>
             </div>
-            <span className="font-medium text-slate-700">Authorized Signatory</span>
-            <span className="text-[9px] text-slate-400">Electronically generated tax invoice</span>
           </div>
         </div>
       </div>

@@ -590,12 +590,36 @@ export function buildInvoicePdfDocumentHtml(invoice: any, settings?: any): strin
           <li><strong style="color: #334155;">Jurisdiction:</strong> All disputes are subject to Chennai, Tamil Nadu jurisdiction.</li>
         </ol>
       </div>
-      <div style="text-align: right; display: flex; flex-direction: column; justify-content: flex-end; align-items: flex-end; margin-top: 14px;">
-        <div style="width: 160px; border-bottom: 1px solid #94a3b8; padding-bottom: 4px; margin-bottom: 4px; font-weight: 700; color: #1e293b; font-size: 11px;">
-          ${escapeHtml(settingsData.company_name)}
+      <div style="display: flex; justify-content: flex-end; align-items: flex-end; gap: 20px; margin-top: 14px;">
+        ${balanceDue <= 0 ? `
+        <div style="transform: rotate(-12deg); opacity: 0.9;">
+          <svg width="88" height="88" viewBox="0 0 120 120" xmlns="http://www.w3.org/2000/svg">
+            <defs>
+              <path id="pdf-paid-top-arc" d="M 22,60 A 38,38 0 1,1 98,60" />
+              <path id="pdf-paid-bottom-arc" d="M 22,64 A 38,38 0 0,0 98,64" />
+            </defs>
+            <circle cx="60" cy="60" r="54" fill="none" stroke="#164495" stroke-width="3.5" />
+            <circle cx="60" cy="60" r="49" fill="none" stroke="#164495" stroke-width="1.2" />
+            <circle cx="60" cy="60" r="30" fill="none" stroke="#164495" stroke-width="1.8" />
+            <text fill="#164495" font-size="13.5" font-weight="900" font-family="sans-serif" letter-spacing="1.5">
+              <textPath href="#pdf-paid-top-arc" startOffset="50%" text-anchor="middle">BRAND 360s</textPath>
+            </text>
+            <text fill="#164495" font-size="12.5" font-weight="900" font-family="sans-serif" letter-spacing="2">
+              <textPath href="#pdf-paid-bottom-arc" startOffset="50%" text-anchor="middle">INDIA</textPath>
+            </text>
+            <text x="19" y="64" fill="#164495" font-size="10" text-anchor="middle">&#9733;</text>
+            <text x="101" y="64" fill="#164495" font-size="10" text-anchor="middle">&#9733;</text>
+            <text x="60" y="66" fill="#164495" font-size="18" font-weight="900" font-family="serif" text-anchor="middle" letter-spacing="1.2">PAID</text>
+          </svg>
         </div>
-        <span style="font-weight: 600; color: #334155;">Authorized Signatory</span>
-        <span style="font-size: 9px; color: #94a3b8;">Electronically generated tax invoice</span>
+        ` : ""}
+        <div style="text-align: right; display: flex; flex-direction: column; justify-content: flex-end; align-items: flex-end;">
+          <div style="width: 160px; border-bottom: 1px solid #94a3b8; padding-bottom: 4px; margin-bottom: 4px; font-weight: 700; color: #1e293b; font-size: 11px;">
+            ${escapeHtml(settingsData.company_name)}
+          </div>
+          <span style="font-weight: 600; color: #334155;">Authorized Signatory</span>
+          <span style="font-size: 9px; color: #94a3b8;">Electronically generated tax invoice</span>
+        </div>
       </div>
     </div>
   </div>

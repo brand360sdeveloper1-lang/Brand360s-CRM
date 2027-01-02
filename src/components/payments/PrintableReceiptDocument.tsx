@@ -116,7 +116,7 @@ export const PrintableReceiptDocument = forwardRef<HTMLDivElement, PrintableRece
           <div
             className={`relative bg-[#243E76] text-white px-7 ${
               forPdf ? "pt-6 pb-9" : "pt-6 pb-10 rounded-t-2xl"
-            } overflow-hidden pdf-avoid-break`}
+              } overflow-hidden pdf-avoid-break`}
           >
             <div className="flex justify-between items-start relative z-10">
               <div>
@@ -269,17 +269,15 @@ export const PrintableReceiptDocument = forwardRef<HTMLDivElement, PrintableRece
                         </span>
                       </div>
                       <div
-                        className={`flex justify-between items-center px-3.5 py-2 ${
-                          Number(snap.remainingBalance) > 0.009 ? "bg-rose-50/40" : "bg-emerald-50/50"
-                        }`}
+                        className={`flex justify-between items-center px-3.5 py-2 ${Number(snap.remainingBalance) > 0.009 ? "bg-rose-50/40" : "bg-emerald-50/50"
+                          }`}
                       >
                         <span className="font-bold text-slate-800 flex-1 pr-3 min-w-0">
                           Remaining Balance Due ({snap.invoiceStatus})
                         </span>
                         <span
-                          className={`font-mono font-bold shrink-0 text-right font-number whitespace-nowrap ${
-                            Number(snap.remainingBalance) > 0.009 ? "text-rose-600" : "text-emerald-700"
-                          }`}
+                          className={`font-mono font-bold shrink-0 text-right font-number whitespace-nowrap ${Number(snap.remainingBalance) > 0.009 ? "text-rose-600" : "text-emerald-700"
+                            }`}
                         >
                           {formatINR(snap.remainingBalance)}
                         </span>
@@ -315,15 +313,13 @@ export const PrintableReceiptDocument = forwardRef<HTMLDivElement, PrintableRece
                       </span>
                     </div>
                     <div
-                      className={`flex justify-between items-center px-3.5 py-2 ${
-                        receipt.invoice.balanceDue > 0 ? "bg-rose-50/40" : "bg-emerald-50/50"
-                      }`}
+                      className={`flex justify-between items-center px-3.5 py-2 ${receipt.invoice.balanceDue > 0 ? "bg-rose-50/40" : "bg-emerald-50/50"
+                        }`}
                     >
                       <span className="font-bold text-slate-800 flex-1 pr-3 min-w-0">Remaining Balance Due</span>
                       <span
-                        className={`font-mono font-bold shrink-0 text-right font-number whitespace-nowrap ${
-                          receipt.invoice.balanceDue > 0 ? "text-rose-600" : "text-emerald-700"
-                        }`}
+                        className={`font-mono font-bold shrink-0 text-right font-number whitespace-nowrap ${receipt.invoice.balanceDue > 0 ? "text-rose-600" : "text-emerald-700"
+                          }`}
                       >
                         {formatINR(receipt.invoice.balanceDue)}
                       </span>
@@ -337,9 +333,8 @@ export const PrintableReceiptDocument = forwardRef<HTMLDivElement, PrintableRece
                   </span>
                 </div>
                 <div
-                  className={`flex justify-between items-center px-3.5 bg-[#243E76] text-white font-bold ${
-                    forPdf ? "pt-[8px] pb-[11px]" : "py-2.5"
-                  }`}
+                  className={`flex justify-between items-center px-3.5 bg-[#243E76] text-white font-bold ${forPdf ? "pt-[8px] pb-[11px]" : "py-2.5"
+                    }`}
                 >
                   <span className="flex-1 pr-3 min-w-0">TOTAL RECEIVED</span>
                   <span className="font-mono shrink-0 text-right font-number whitespace-nowrap">
@@ -390,13 +385,48 @@ export const PrintableReceiptDocument = forwardRef<HTMLDivElement, PrintableRece
                 </p>
               </div>
 
-              {/* Official Transparent Stamp Asset */}
-              <div className="shrink-0 pr-1">
-                <img
-                  src={stampSrc}
-                  alt={stampAlt}
-                  className="h-24 w-24 sm:h-28 sm:w-28 object-contain select-none"
-                />
+              {/* Official Blue Paid Seal */}
+              <div className="shrink-0 pr-1 flex flex-col items-center gap-1.5 select-none pointer-events-none">
+                <div className="-rotate-12 opacity-90" aria-label="Paid Seal">
+                  <svg width="96" height="96" viewBox="0 0 120 120" xmlns="http://www.w3.org/2000/svg">
+                    <defs>
+                      <path id="receipt-paid-top-arc" d="M 22,60 A 38,38 0 1,1 98,60" />
+                      <path id="receipt-paid-bottom-arc" d="M 22,64 A 38,38 0 0,0 98,64" />
+                    </defs>
+                    <circle cx="60" cy="60" r="54" fill="none" stroke="#164495" strokeWidth="3.5" />
+                    <circle cx="60" cy="60" r="49" fill="none" stroke="#164495" strokeWidth="1.2" />
+                    <circle cx="60" cy="60" r="30" fill="none" stroke="#164495" strokeWidth="1.8" />
+                    <text fill="#164495" fontSize="13.5" fontWeight="900" fontFamily="sans-serif" letterSpacing="1.5">
+                      <textPath href="#receipt-paid-top-arc" startOffset="50%" textAnchor="middle">
+                        BRAND 360s
+                      </textPath>
+                    </text>
+                    <text fill="#164495" fontSize="12.5" fontWeight="900" fontFamily="sans-serif" letterSpacing="2">
+                      <textPath href="#receipt-paid-bottom-arc" startOffset="50%" textAnchor="middle">
+                        INDIA
+                      </textPath>
+                    </text>
+                    <text x="19" y="64" fill="#164495" fontSize="10" textAnchor="middle">★</text>
+                    <text x="101" y="64" fill="#164495" fontSize="10" textAnchor="middle">★</text>
+                    <text
+                      x="60"
+                      y="66"
+                      fill="#164495"
+                      fontSize="18"
+                      fontWeight="900"
+                      fontFamily="serif"
+                      textAnchor="middle"
+                      letterSpacing="1.2"
+                    >
+                      PAID
+                    </text>
+                  </svg>
+                </div>
+                {isPartiallyPaid && (
+                  <span className="text-[10px] font-bold uppercase tracking-wider text-[#164495]">
+                    Partially Paid
+                  </span>
+                )}
               </div>
             </div>
           </div>
