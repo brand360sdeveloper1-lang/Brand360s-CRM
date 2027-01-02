@@ -267,11 +267,10 @@ export function buildReceiptPdfDocumentHtml(receipt: PaymentReceiptDetails, sett
 
       <div class="summary-box avoid-break">
         <div class="summary-header">Payment Summary &amp; Account Balance</div>
-        ${
-          snaps.length > 0
-            ? snaps
-                .map(
-                  (snap: any) => `
+        ${snaps.length > 0
+      ? snaps
+        .map(
+          (snap: any) => `
           <div class="summary-row" style="background: #f8fafc;">
             <span style="font-weight: 700; color: #243E76;">Total Invoice Amount (${escapeHtml(snap.invoiceNumber)})</span>
             <span class="mono" style="font-weight: 600; color: #0f172a;">${escapeHtml(formatINR(snap.invoiceTotal))}</span>
@@ -293,10 +292,10 @@ export function buildReceiptPdfDocumentHtml(receipt: PaymentReceiptDetails, sett
             <span class="mono" style="font-weight: 800; color: ${Number(snap.remainingBalance) > 0.009 ? "#dc2626" : "#047857"};">${escapeHtml(formatINR(snap.remainingBalance))}</span>
           </div>
         `
-                )
-                .join("")
-            : receipt.invoice
-              ? `
+        )
+        .join("")
+      : receipt.invoice
+        ? `
           <div class="summary-row">
             <span style="color: #475569;">Total Invoice Amount (${escapeHtml(receipt.invoice.invoiceNumber)})</span>
             <span class="mono" style="font-weight: 600; color: #0f172a;">${escapeHtml(formatINR(receipt.invoice.totalAmount))}</span>
@@ -318,8 +317,8 @@ export function buildReceiptPdfDocumentHtml(receipt: PaymentReceiptDetails, sett
             <span class="mono" style="font-weight: 800; color: ${receipt.invoice.balanceDue > 0 ? "#dc2626" : "#047857"};">${escapeHtml(formatINR(receipt.invoice.balanceDue))}</span>
           </div>
         `
-              : ""
-        }
+        : ""
+    }
         <div class="summary-row" style="background: #f8fafc;">
           <span style="color: #475569;">Subtotal</span>
           <span class="mono" style="font-weight: 600; color: #1e293b;">${escapeHtml(formatINR(receipt.amountReceived))}</span>
@@ -344,7 +343,29 @@ export function buildReceiptPdfDocumentHtml(receipt: PaymentReceiptDetails, sett
           ${receipt.installment ? `<div><span style="display: inline-block; width: 112px; font-weight: 700; color: #1e293b;">Payment Towards:</span>${escapeHtml(receipt.installment.title)}</div>` : ""}
           <div><span style="display: inline-block; width: 112px; font-weight: 700; color: #1e293b;">Recorded By:</span>${escapeHtml(receipt.payment.recordedBy || "Staff")}</div>
         </div>
-        ${stampSrc ? `<img src="${stampSrc}" alt="${isPartiallyPaid ? "Partially Paid" : "Paid in Full"}" style="height: 104px; width: 104px; object-fit: contain; flex-shrink: 0;" />` : ""}
+        <div style="display: flex; flex-direction: column; align-items: center; gap: 5px; flex-shrink: 0;">
+          <div style="transform: rotate(-12deg); opacity: 0.9;">
+            <svg width="96" height="96" viewBox="0 0 120 120" xmlns="http://www.w3.org/2000/svg">
+              <defs>
+                <path id="pdf-receipt-paid-top-arc" d="M 22,60 A 38,38 0 1,1 98,60" />
+                <path id="pdf-receipt-paid-bottom-arc" d="M 22,64 A 38,38 0 0,0 98,64" />
+              </defs>
+              <circle cx="60" cy="60" r="54" fill="none" stroke="#164495" stroke-width="3.5" />
+              <circle cx="60" cy="60" r="49" fill="none" stroke="#164495" stroke-width="1.2" />
+              <circle cx="60" cy="60" r="30" fill="none" stroke="#164495" stroke-width="1.8" />
+              <text fill="#164495" font-size="13.5" font-weight="900" font-family="sans-serif" letter-spacing="1.5">
+                <textPath href="#pdf-receipt-paid-top-arc" startOffset="50%" text-anchor="middle">BRAND 360s</textPath>
+              </text>
+              <text fill="#164495" font-size="12.5" font-weight="900" font-family="sans-serif" letter-spacing="2">
+                <textPath href="#pdf-receipt-paid-bottom-arc" startOffset="50%" text-anchor="middle">INDIA</textPath>
+              </text>
+              <text x="19" y="64" fill="#164495" font-size="10" text-anchor="middle">&#9733;</text>
+              <text x="101" y="64" fill="#164495" font-size="10" text-anchor="middle">&#9733;</text>
+              <text x="60" y="66" fill="#164495" font-size="18" font-weight="900" font-family="serif" text-anchor="middle" letter-spacing="1.2">PAID</text>
+            </svg>
+          </div>
+          ${isPartiallyPaid ? `<div style="font-size: 9.5px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.6px; color: #164495;">Partially Paid</div>` : ""}
+        </div>
       </div>
     </div>
 

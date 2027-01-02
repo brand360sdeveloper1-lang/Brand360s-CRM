@@ -25,14 +25,426 @@ export interface WorkflowTemplateItem {
 export const DEFAULT_SERVICE_STAGES: Record<string, string[]> = {
   website: ["Requirements", "UI/UX Design", "Development", "Client Review", "Deployment"],
   smm: ["Client Onboarding", "Strategy & Planning", "Content Creation", "Client Approval", "Publishing", "Performance Reporting"],
-  trademark: ["Client Onboarding", "Document Collection", "Trademark Search", "Application Filing", "Examination", "Registration"],
-  incorporation: ["Document Collection", "Name Approval", "Application Preparation", "Government Filing", "Government Processing", "Certificate Issued"],
-  gst: ["Document Collection", "Application Preparation", "Application Submission", "Verification", "GSTIN Issued"],
-  compliance: ["Onboarding", "Doc Collection", "Preparation", "Filing", "Completed"],
   general: ["Onboarding", "Doc Collection", "Preparation", "Filing", "Closure"],
+  incorporation: [
+    "Enquiry",
+    "Consultation",
+    "Quotation",
+    "Payment completed",
+    "Document collection",
+    "DSC application",
+    "DIN application",
+    "Name approval",
+    "Incorporation submitted",
+    "Completed",
+  ],
+  gst: [
+    "Enquiry",
+    "Quotation",
+    "Payment received",
+    "Document collection",
+    "Document verification",
+    "GST application filing",
+    "ARN generated",
+    "Department-side processing",
+    "GSTIN received",
+    "Completed stage",
+  ],
+  msme: [
+    "Enquiry",
+    "Quotation",
+    "Payment received",
+    "Document collection",
+    "Document Verification",
+    "Application submitted",
+    "Registration approval",
+    "Completed",
+  ],
+  startup_india: [
+    "Enquiry",
+    "Quotation sent",
+    "Payment received",
+    "Document collection",
+    "Document verification",
+    "Application preparation",
+    "DPIIT application submission",
+    "Department review",
+    "Approval",
+    "Completed",
+  ],
+  fssai: [
+    "Enquiry",
+    "Quotation sent",
+    "Payment collected",
+    "Document collection",
+    "Application preparation",
+    "FSSAI filing",
+    "Licence approved",
+    "Completed",
+  ],
+  dsc: [
+    "Enquiry",
+    "Quotation",
+    "Payment completed",
+    "Document collection",
+    "Video verification",
+    "Application submitted",
+    "Completed",
+  ],
+  din: [
+    "Enquiry",
+    "Quotation",
+    "Payment completed",
+    "Document collection",
+    "KYC verification",
+    "Application submitted",
+    "Completed",
+  ],
+  business_registration: [
+    "Enquiry",
+    "Requirement analysis",
+    "Quotation",
+    "Payment completed",
+    "Document collection",
+    "Application preparation",
+    "Application submitted",
+    "Department-side processing",
+    "Certificate approval",
+    "Completed",
+  ],
+  iso: [
+    "Enquiry",
+    "Quotation sent",
+    "Payment completed",
+    "Document collection",
+    "Documentation preparation",
+    "Audit",
+    "Certificate approval",
+    "Completed",
+  ],
+  iec: [
+    "Enquiry",
+    "Quotation sent",
+    "Payment collected",
+    "Document collected",
+    "Application processing",
+    "IEC generation",
+    "Certificate issued",
+    "Completed",
+  ],
+  icegate: [
+    "Enquiry",
+    "Quotation sent",
+    "Payment completed",
+    "Documents collected",
+    "Document verification",
+    "Registration submitted",
+    "Approved from the department",
+    "Completed",
+  ],
+  company_closure: [
+    "Enquiry",
+    "Consultation provided",
+    "Quotation sent",
+    "Payment completed",
+    "Documents collected",
+    "Closure documentation preparation",
+    "Department review",
+    "Application submitted",
+    "Waiting on Third Party",
+    "Completed",
+  ],
+  compliance: [
+    "Enquiry",
+    "Quotation sent",
+    "Payment completed",
+    "Documents collected",
+    "ADD1 completed",
+    "COB completed",
+    "Accounts finalization (Pvt Limited Company)",
+    "ITR completed",
+    "Board meetings completed",
+    "KYC renewal completed",
+    "AOC-4 completed",
+    "MGT-7 completed",
+    "Statutory audit completed",
+  ],
+  llp_compliance: [
+    "Enquiry",
+    "Quotation sent",
+    "Payment completed",
+    "Document collected",
+    "Form 11 completed",
+    "Accounts finalisation",
+    "Income Tax completed",
+    "KYC renewed",
+    "Form 8 completed",
+  ],
+  gst_return: [
+    "Enquiry",
+    "Quotation sent",
+    "Payment completed",
+    "GST details collected",
+    "Data verification",
+    "Returns preparation",
+    "GSTR-1 completed",
+    "GSTR-3B completed",
+  ],
+  income_tax: [
+    "Enquiry",
+    "Quotation sent",
+    "Payment completed",
+    "Document collection",
+    "26AS verification",
+    "Tax computation",
+    "Confirmation received from client side",
+    "ITR filing",
+    "Completed",
+  ],
+  tds_return: [
+    "Enquiry",
+    "Quotation sent",
+    "Payment completed",
+    "TAN details collection",
+    "Deductee details collection",
+    "Challan verification",
+    "TDS reconciliation",
+    "Return preparation",
+    "Client approval",
+    "TDS return filing",
+    "Acknowledgement",
+    "Completed",
+  ],
+  accounting: [
+    "Enquiry",
+    "Quotation sent",
+    "Payment completed",
+    "Data collection",
+    "Ledger setup",
+    "Transaction recording",
+    "Bank reconciliation",
+    "Ledger reconciliation",
+    "Monthly financial reports",
+    "Client review",
+    "Completed",
+  ],
+  payroll: [
+    "Enquiry",
+    "Quotation sent",
+    "Payment completed",
+    "Employer data collection",
+    "Salary structure setup",
+    "Attendance verification",
+    "Payroll calculation",
+    "Payroll approval",
+    "Salary processing",
+    "Payslip generation",
+    "Payroll reports",
+    "Completed",
+  ],
+  pf_esi: [
+    "Enquiry",
+    "Quotation sent",
+    "Payment completed",
+    "Establishment details collection",
+    "Employee details collection",
+    "Registration verification",
+    "Contribution calculation",
+    "Client approval",
+    "Return filing",
+    "Challan generation",
+    "Payment filing confirmation",
+    "Completed",
+  ],
+  hr_compliance: [
+    "Enquiry",
+    "Requirement analysis",
+    "Quotation sent",
+    "Payment completed",
+    "Company data collection",
+    "Review",
+    "Documentation preparation",
+    "Policy preparation",
+    "Confirmation from the client",
+    "Compliance report delivered",
+    "Completed",
+  ],
+  posh_training: [
+    "Enquiry",
+    "Requirement discussion",
+    "Quotation sent",
+    "Payment completed",
+    "Training schedule confirmation",
+    "Participant details collection",
+    "Training material preparation",
+    "Training delivered",
+    "Attendance confirmation",
+    "Feedback collection",
+    "Completion report",
+    "Completed",
+  ],
+  trademark: [
+    "Enquiry",
+    "Availability check",
+    "Quotation sent",
+    "Payment collected",
+    "Brand detail collection",
+    "Application preparation",
+    "Application number",
+    "Completed",
+  ],
+  copyright: [
+    "Enquiry",
+    "Requirement discussion",
+    "Quotation sent",
+    "Payment completed",
+    "Document collection",
+    "Content verification",
+    "Copyright application preparation",
+    "Confirmation from the client",
+    "Application filing",
+    "Registration approval",
+    "Completed",
+  ],
+  patent: [
+    "Enquiry",
+    "Requirement discussion",
+    "Quotation sent",
+    "Payment completed",
+    "Invention details collection",
+    "Drafting",
+    "Filing",
+    "Completed",
+  ],
+  ip_protection: [
+    "Enquiry",
+    "Requirement discussion",
+    "Quotation sent",
+    "Document collection",
+    "IP search & verification",
+    "Protection strategy preparation",
+    "Authority review",
+    "Protection confirmation",
+    "Documents delivered",
+    "Completed",
+  ],
+  trademark_objection: [
+    "Enquiry",
+    "Trademark detail collection",
+    "Quotation sent",
+    "Payment completed",
+    "Legal grounds preparation",
+    "Reply drafting",
+    "Client review & approval",
+    "Replying to hearing notice",
+    "Registry decision",
+    "Status update to client",
+    "Final report",
+    "Completed",
+  ],
+  legal_support: [
+    "Enquiry",
+    "Legal requirement discussion",
+    "Quotation sent",
+    "Payment completed",
+    "Legal review",
+    "Legal drafting / advisory",
+    "Client confirmation",
+    "Final document preparation",
+    "Client acknowledgement",
+    "Completed",
+  ],
+  commercial_agreement: [
+    "Enquiry",
+    "Requirement discussion",
+    "Quotation sent",
+    "Payment completed",
+    "Business details collection",
+    "Terms & conditions collection",
+    "Agreement Structure Preparation",
+    "Internal Legal Review",
+    "Draft shared with client",
+    "Client Confirmation",
+    "Final Draft Approval",
+    "Agreement Finalization",
+    "Document Delivered",
+    "Completed",
+  ],
+  contract_review: [
+    "Enquiry",
+    "Contract Details Collection",
+    "Quotation sent",
+    "Payment completed",
+    "Documents review",
+    "Risk Identification",
+    "Document Preparation",
+    "Client Final Review",
+    "Report Delivered",
+    "Completed",
+  ],
+  corporate_documentation: [
+    "Enquiry",
+    "Requirement discussion",
+    "Quotation sent",
+    "Payment completed",
+    "Company details collection",
+    "Existing documents collection",
+    "Document verification",
+    "Preparation of documents",
+    "Draft shared with client",
+    "Approval from client",
+    "Documents delivered",
+    "Completed",
+  ],
+  mca_roc: [
+    "Enquiry",
+    "Quotation sent",
+    "Payment completed",
+    "Company details collection",
+    "Financial statement collection",
+    "Audit report collection",
+    "Document verified",
+    "Director approval",
+    "ROC filing",
+    "SRN generated",
+    "Filing confirmation",
+    "Completed",
+  ],
 };
 
 export const WORKFLOW_OPTIONS: { id: string; label: string; stages: string[] }[] = [
+  { id: "incorporation", label: "Company Incorporation (10 Stages)", stages: DEFAULT_SERVICE_STAGES.incorporation },
+  { id: "gst", label: "GST Registration (10 Stages)", stages: DEFAULT_SERVICE_STAGES.gst },
+  { id: "msme", label: "MSME / Udyam Registration (8 Stages)", stages: DEFAULT_SERVICE_STAGES.msme },
+  { id: "startup_india", label: "Startup India (10 Stages)", stages: DEFAULT_SERVICE_STAGES.startup_india },
+  { id: "fssai", label: "FSSAI (8 Stages)", stages: DEFAULT_SERVICE_STAGES.fssai },
+  { id: "dsc", label: "DSC (7 Stages)", stages: DEFAULT_SERVICE_STAGES.dsc },
+  { id: "din", label: "DIN (7 Stages)", stages: DEFAULT_SERVICE_STAGES.din },
+  { id: "business_registration", label: "Business Registration & Certification in India (10 Stages)", stages: DEFAULT_SERVICE_STAGES.business_registration },
+  { id: "iso", label: "ISO Certificate (8 Stages)", stages: DEFAULT_SERVICE_STAGES.iso },
+  { id: "iec", label: "Import / Export (IEC Registration) (8 Stages)", stages: DEFAULT_SERVICE_STAGES.iec },
+  { id: "icegate", label: "ICEGATE Registration (8 Stages)", stages: DEFAULT_SERVICE_STAGES.icegate },
+  { id: "company_closure", label: "Company Closure (10 Stages)", stages: DEFAULT_SERVICE_STAGES.company_closure },
+  { id: "compliance", label: "Annual Compliance (13 Stages)", stages: DEFAULT_SERVICE_STAGES.compliance },
+  { id: "llp_compliance", label: "LLP Compliance (9 Stages)", stages: DEFAULT_SERVICE_STAGES.llp_compliance },
+  { id: "gst_return", label: "GST Return Filing (8 Stages)", stages: DEFAULT_SERVICE_STAGES.gst_return },
+  { id: "income_tax", label: "Income Tax Filing (9 Stages)", stages: DEFAULT_SERVICE_STAGES.income_tax },
+  { id: "tds_return", label: "TDS Return Filing (12 Stages)", stages: DEFAULT_SERVICE_STAGES.tds_return },
+  { id: "accounting", label: "Accounting & Bookkeeping (11 Stages)", stages: DEFAULT_SERVICE_STAGES.accounting },
+  { id: "payroll", label: "Payroll Management (12 Stages)", stages: DEFAULT_SERVICE_STAGES.payroll },
+  { id: "pf_esi", label: "PF / ESI Compliance (12 Stages)", stages: DEFAULT_SERVICE_STAGES.pf_esi },
+  { id: "hr_compliance", label: "HR & Corporate Compliance (11 Stages)", stages: DEFAULT_SERVICE_STAGES.hr_compliance },
+  { id: "posh_training", label: "POSH Training (12 Stages)", stages: DEFAULT_SERVICE_STAGES.posh_training },
+  { id: "trademark", label: "Trademark (8 Stages)", stages: DEFAULT_SERVICE_STAGES.trademark },
+  { id: "copyright", label: "Copyright Registration (11 Stages)", stages: DEFAULT_SERVICE_STAGES.copyright },
+  { id: "patent", label: "Patent (8 Stages)", stages: DEFAULT_SERVICE_STAGES.patent },
+  { id: "ip_protection", label: "IP Protection (10 Stages)", stages: DEFAULT_SERVICE_STAGES.ip_protection },
+  { id: "trademark_objection", label: "Trademark Objection Reply & Hearing Support (12 Stages)", stages: DEFAULT_SERVICE_STAGES.trademark_objection },
+  { id: "legal_support", label: "Legal Support (10 Stages)", stages: DEFAULT_SERVICE_STAGES.legal_support },
+  { id: "commercial_agreement", label: "Commercial Agreement Drafting (14 Stages)", stages: DEFAULT_SERVICE_STAGES.commercial_agreement },
+  { id: "contract_review", label: "Contract Review Service (10 Stages)", stages: DEFAULT_SERVICE_STAGES.contract_review },
+  { id: "corporate_documentation", label: "Corporate Documentation Service (12 Stages)", stages: DEFAULT_SERVICE_STAGES.corporate_documentation },
+  { id: "mca_roc", label: "MCA / ROC Compliance (12 Stages)", stages: DEFAULT_SERVICE_STAGES.mca_roc },
   {
     id: "website",
     label: "Website Development (5 Stages: Requirements → UI/UX Design → Development → Client Review → Deployment)",
@@ -42,26 +454,6 @@ export const WORKFLOW_OPTIONS: { id: string; label: string; stages: string[] }[]
     id: "smm",
     label: "Social Media Marketing (6 Stages: Onboarding → Strategy → Content → Approval → Publishing → Reporting)",
     stages: DEFAULT_SERVICE_STAGES.smm,
-  },
-  {
-    id: "trademark",
-    label: "Trademark Filing (6 Stages: Onboarding → Document Collection → Search → Filing → Examination → Registration)",
-    stages: DEFAULT_SERVICE_STAGES.trademark,
-  },
-  {
-    id: "incorporation",
-    label: "Company Registration (6 Stages: Document Collection → Name Approval → Application Prep → Filing → Processing → Certificate)",
-    stages: DEFAULT_SERVICE_STAGES.incorporation,
-  },
-  {
-    id: "gst",
-    label: "GST Registration (5 Stages: Document Collection → Prep → Submission → Verification → GSTIN Issued)",
-    stages: DEFAULT_SERVICE_STAGES.gst,
-  },
-  {
-    id: "compliance",
-    label: "Annual Compliance (5 Stages: Onboarding → Doc Collection → Preparation → Filing → Completed)",
-    stages: DEFAULT_SERVICE_STAGES.compliance,
   },
   {
     id: "general",
@@ -84,7 +476,112 @@ export function getServiceFulfillmentPreset(
 
   const norm = (serviceName + " " + (serviceCategory || "")).toLowerCase();
 
-  // 1. Social Media Marketing
+  // Specific service workflow matches (ordered from most specific to general)
+  if (norm.includes("trademark objection") || norm.includes("hearing support")) {
+    return DEFAULT_SERVICE_STAGES.trademark_objection;
+  }
+  if (norm.includes("trademark")) {
+    return DEFAULT_SERVICE_STAGES.trademark;
+  }
+  if (norm.includes("copyright")) {
+    return DEFAULT_SERVICE_STAGES.copyright;
+  }
+  if (norm.includes("patent")) {
+    return DEFAULT_SERVICE_STAGES.patent;
+  }
+  if (norm.includes("ip protection") || /\bip\b/.test(norm)) {
+    return DEFAULT_SERVICE_STAGES.ip_protection;
+  }
+  if (norm.includes("gst return") || norm.includes("gstr")) {
+    return DEFAULT_SERVICE_STAGES.gst_return;
+  }
+  if (norm.includes("gst")) {
+    return DEFAULT_SERVICE_STAGES.gst;
+  }
+  if (norm.includes("msme") || norm.includes("udyam")) {
+    return DEFAULT_SERVICE_STAGES.msme;
+  }
+  if (norm.includes("startup india") || norm.includes("dpiit")) {
+    return DEFAULT_SERVICE_STAGES.startup_india;
+  }
+  if (norm.includes("fssai")) {
+    return DEFAULT_SERVICE_STAGES.fssai;
+  }
+  if (/\bdsc\b/.test(norm)) {
+    return DEFAULT_SERVICE_STAGES.dsc;
+  }
+  if (/\bdin\b/.test(norm)) {
+    return DEFAULT_SERVICE_STAGES.din;
+  }
+  if (norm.includes("iso")) {
+    return DEFAULT_SERVICE_STAGES.iso;
+  }
+  if (norm.includes("icegate")) {
+    return DEFAULT_SERVICE_STAGES.icegate;
+  }
+  if (norm.includes("iec") || norm.includes("import") || norm.includes("export")) {
+    return DEFAULT_SERVICE_STAGES.iec;
+  }
+  if (norm.includes("company closure") || norm.includes("closure")) {
+    return DEFAULT_SERVICE_STAGES.company_closure;
+  }
+  if (norm.includes("llp compliance") || (norm.includes("llp") && norm.includes("compliance"))) {
+    return DEFAULT_SERVICE_STAGES.llp_compliance;
+  }
+  if (norm.includes("mca") || norm.includes("roc")) {
+    return DEFAULT_SERVICE_STAGES.mca_roc;
+  }
+  if (norm.includes("annual compliance") || norm.includes("aoc-4") || norm.includes("mgt-7")) {
+    return DEFAULT_SERVICE_STAGES.compliance;
+  }
+  if (norm.includes("income tax") || norm.includes("itr")) {
+    return DEFAULT_SERVICE_STAGES.income_tax;
+  }
+  if (norm.includes("tds")) {
+    return DEFAULT_SERVICE_STAGES.tds_return;
+  }
+  if (norm.includes("accounting") || norm.includes("bookkeeping")) {
+    return DEFAULT_SERVICE_STAGES.accounting;
+  }
+  if (norm.includes("payroll")) {
+    return DEFAULT_SERVICE_STAGES.payroll;
+  }
+  if (norm.includes("pf") || norm.includes("esi")) {
+    return DEFAULT_SERVICE_STAGES.pf_esi;
+  }
+  if (norm.includes("posh")) {
+    return DEFAULT_SERVICE_STAGES.posh_training;
+  }
+  if (norm.includes("hr") && norm.includes("compliance")) {
+    return DEFAULT_SERVICE_STAGES.hr_compliance;
+  }
+  if (norm.includes("commercial agreement") || norm.includes("agreement drafting")) {
+    return DEFAULT_SERVICE_STAGES.commercial_agreement;
+  }
+  if (norm.includes("contract review")) {
+    return DEFAULT_SERVICE_STAGES.contract_review;
+  }
+  if (norm.includes("corporate documentation")) {
+    return DEFAULT_SERVICE_STAGES.corporate_documentation;
+  }
+  if (norm.includes("legal support") || norm.includes("legal")) {
+    return DEFAULT_SERVICE_STAGES.legal_support;
+  }
+  if (norm.includes("business registration") || norm.includes("certification in india")) {
+    return DEFAULT_SERVICE_STAGES.business_registration;
+  }
+  if (
+    norm.includes("incorporat") ||
+    norm.includes("pvt ltd") ||
+    norm.includes("llp") ||
+    norm.includes("opc") ||
+    norm.includes("company reg") ||
+    norm.includes("registration")
+  ) {
+    return DEFAULT_SERVICE_STAGES.incorporation;
+  }
+
+  // Social Media Marketing
   if (
     norm.includes("social media") ||
     norm.includes("smm") ||
@@ -97,7 +594,7 @@ export function getServiceFulfillmentPreset(
     return DEFAULT_SERVICE_STAGES.smm;
   }
 
-  // 2. Website & Software
+  // Website & Software
   if (
     norm.includes("web") ||
     norm.includes("app") ||
@@ -110,42 +607,7 @@ export function getServiceFulfillmentPreset(
     return DEFAULT_SERVICE_STAGES.website;
   }
 
-  // 3. GST Registration & Tax
-  if (norm.includes("gst")) {
-    return DEFAULT_SERVICE_STAGES.gst;
-  }
-
-  // 4. Trademark Filing & IP
-  if (
-    norm.includes("trademark") ||
-    norm.includes("ip") ||
-    norm.includes("patent") ||
-    norm.includes("copyright")
-  ) {
-    return DEFAULT_SERVICE_STAGES.trademark;
-  }
-
-  // 5. Company Registration & Incorporation
-  if (
-    norm.includes("incorporat") ||
-    norm.includes("pvt ltd") ||
-    norm.includes("llp") ||
-    norm.includes("opc") ||
-    norm.includes("company reg") ||
-    norm.includes("registration")
-  ) {
-    return DEFAULT_SERVICE_STAGES.incorporation;
-  }
-
-  // 6. Annual Compliance & ROC
-  if (
-    norm.includes("compliance") ||
-    norm.includes("annual") ||
-    norm.includes("roc") ||
-    norm.includes("audit") ||
-    norm.includes("itr") ||
-    norm.includes("tds")
-  ) {
+  if (norm.includes("compliance") || norm.includes("audit")) {
     return DEFAULT_SERVICE_STAGES.compliance;
   }
 

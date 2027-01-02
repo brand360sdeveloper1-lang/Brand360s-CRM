@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import {
   Users,
   Building2,
@@ -94,11 +95,9 @@ export function ClientStatsCards({
     <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-7 gap-2.5 sm:gap-3 w-full">
       {stats.map((stat, idx) => {
         const Icon = stat.icon;
-        return (
-          <div
-            key={idx}
-            className="bg-white rounded-xl sm:rounded-2xl p-2.5 sm:p-3 border border-slate-200/90 shadow-2xs flex items-center gap-2.5 sm:gap-3 transition-all duration-200 hover:shadow-xs min-h-[82px] sm:min-h-[86px] min-w-0"
-          >
+        const isPendingFollowups = stat.label === "Pending follow ups";
+        const cardInner = (
+          <>
             {/* Icon Circle */}
             <div
               className={`w-9 h-9 sm:w-10 sm:h-10 rounded-full shrink-0 flex items-center justify-center ${stat.iconBg} ${stat.iconColor} shadow-2xs`}
@@ -132,6 +131,27 @@ export function ClientStatsCards({
                 </>
               )}
             </div>
+          </>
+        );
+
+        if (isPendingFollowups) {
+          return (
+            <Link
+              key={idx}
+              href="/follow-ups?entity=clients&status=pending"
+              className="bg-white rounded-xl sm:rounded-2xl p-2.5 sm:p-3 border border-slate-200/90 shadow-2xs flex items-center gap-2.5 sm:gap-3 transition-all duration-200 hover:shadow-xs hover:border-amber-300 min-h-[82px] sm:min-h-[86px] min-w-0 cursor-pointer"
+            >
+              {cardInner}
+            </Link>
+          );
+        }
+
+        return (
+          <div
+            key={idx}
+            className="bg-white rounded-xl sm:rounded-2xl p-2.5 sm:p-3 border border-slate-200/90 shadow-2xs flex items-center gap-2.5 sm:gap-3 transition-all duration-200 hover:shadow-xs min-h-[82px] sm:min-h-[86px] min-w-0"
+          >
+            {cardInner}
           </div>
         );
       })}

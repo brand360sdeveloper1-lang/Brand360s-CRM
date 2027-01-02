@@ -2,6 +2,7 @@
 
 import { useEffect, useState, useCallback, useRef, useMemo } from "react";
 import Link from "next/link";
+import { useSearchParams } from "next/navigation";
 import {
   CheckSquare,
   Search,
@@ -103,6 +104,10 @@ export default function FollowupsPage() {
   const [canImportLeads, setCanImportLeads] = useState<boolean>(false);
 
   // Tabs: all | today | upcoming | overdue | completed | leads
+  const searchParams = useSearchParams();
+  const entityParam = searchParams.get("entity");
+  const statusParam = searchParams.get("status");
+
   const [activeTab, setActiveTab] = useState<
     "all" | "today" | "upcoming" | "overdue" | "completed" | "leads"
   >("all");
@@ -274,6 +279,10 @@ export default function FollowupsPage() {
   // Filter & Tab Logic
   const filteredFollowups = useMemo(() => {
     return activeFollowups.filter((f) => {
+      // URL query filters (e.g. from Clients -> Pending follow ups card)
+      if (entityParam === "clients" && !f.clientId) return false;
+      if (statusParam === "pending" && activeTab === "all" && (f.status === "Completed" || f.status === "Cancelled")) return false;
+
       // Tab filter
       if (activeTab === "today" && (f.dueDate !== todayStr || f.status === "Completed" || f.status === "Cancelled")) return false;
       if (activeTab === "upcoming" && (f.dueDate <= todayStr || f.status === "Completed" || f.status === "Cancelled")) return false;
@@ -293,7 +302,7 @@ export default function FollowupsPage() {
         (f.notes && f.notes.toLowerCase().includes(q))
       );
     });
-  }, [activeFollowups, activeTab, currentUserId, todayStr, priorityFilter, typeFilter, searchQuery]);
+  }, [activeFollowups, activeTab, currentUserId, todayStr, priorityFilter, typeFilter, searchQuery, entityParam, statusParam]);
 
   // Filtered Leads
   const filteredLeads = useMemo(() => {
